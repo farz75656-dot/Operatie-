@@ -8888,7 +8888,7 @@ function islTurrets(dt) {
     if (!t) { T.cd = .4; continue; }
     T.cd = .18; if (++T.burst > 10) { T.burst = 0; T.cd = 1.4; }
     const from = new V3(T.x, T.y, T.z), dir = t.center().clone().sub(from).normalize();
-    fireBullet(ISL.gun, from, dir, { dmg: 15, range: T.r + 40, spread: .013, ap: .1, tracer: T.burst % 2 === 0, from, tcol: 0xffe08a }); if (T.burst % 5 === 0) Snd.shot(from, 'mg');
+    fireBullet(ISL.gun, from, dir, { dmg: 15, range: T.r + 40, spread: .013, ap: .1, tracer: T.burst % 2 === 0, from, tcol: 0xffe08a }); if (T.burst % 3 === 0) Snd.shot(from, 'hmg');
   }
 }
 const _updateWavesZ = updateWaves;
@@ -12355,7 +12355,7 @@ function updateFort(dt) {
       if (T.cd <= 0 && Math.abs(angDiff(T.yaw, want)) < .12) {
         T.burst++; T.cd = T.burst % 12 === 0 ? 1.7 : .1;
         const from = new V3(T.x + Math.sin(T.yaw) * 3, T.y + 1.15, T.z + Math.cos(T.yaw) * 3), dir = c.clone().add(new V3(0, .4, 0)).sub(from).normalize();
-        fireBullet(ISL.gun, from, dir, { dmg: 19, range: 280, spread: .018, ap: .12, tracer: T.burst % 3 === 0, from, tcol: 0xffd27a }); if (T.burst % 4 === 0) { muzzle(from, .8); Snd.shot(from, 'mg'); }
+        fireBullet(ISL.gun, from, dir, { dmg: 19, range: 280, spread: .018, ap: .12, tracer: T.burst % 3 === 0, from, tcol: 0xffd27a }); if (T.burst % 2 === 0) { muzzle(from, .8); Snd.shot(from, 'hmg'); }
       }
       T.sweep = lerp(T.sweep, Math.atan2(c.x - T.x, c.z - T.z), Math.min(1, dt * 4)); T.sp = lerp(T.sp ?? -.25, Math.atan2(c.y - T.y - 4, Math.hypot(c.x - T.x, c.z - T.z)), Math.min(1, dt * 4));
     } else {
@@ -13256,9 +13256,6 @@ const CARRIER_EXTRA = bakeGeo(K => {
   for (const [x, z] of [[-8, -52], [2, -52]]) { K.box(1.8, 1.6, 4.4, 0x6c7378, x, 8.2, z); K.lathe([[.9, 0], [.6, 1], [0, 1.5]], 0x6c7378, x, 8.1, z + 2.2, 1, .9, 10); K.tube(.4, .2, 5.5, 0x6c7378, x, 8.6, z - 4.6, 10); K.box(.1, 1.4, .9, 0x6c7378, x, 9.2, z - 7.2); K.box(5.5, .06, .3, 0x2a2b2c, x, 9.3, z, 0, .4, 0); K.box(5.5, .06, .3, 0x2a2b2c, x, 9.3, z, 0, -.9, 0); }
   // tow tractors and a fuel truck
   for (const [x, z, c] of [[2, 26, 0xd8d8d8], [-4, -24, 0xd8d8d8], [12, -24, 0xf2d23a]]) { K.box(1.6, .6, 2.6, c, x, 7.5, z); K.box(1.3, .6, .9, 0x2a2b2d, x, 8.1, z - .5); for (const s of [-1, 1]) for (const dz of [-.8, .8]) K.cyl(.32, .32, .25, 0x151515, x + s * .85, 7.3, z + dz, 0, 0, Math.PI / 2, 10); }
-  // CIWS gatling domes and RAM launchers on the sponsons
-  for (const [x, z] of [[16.5, 50], [-14, 52], [17, -55], [-21, -52]]) { K.cyl(.7, .8, 1.2, 0xd8d8d0, x, 7.6, z, 0, 0, 0, 12); K.sph(.75, 0xeeeee8, x, 9, z, 1, 1.2, 1, 12); K.tube(.08, .08, 1.6, 0x2a2b2c, x, 8.6, z + 1.2, 8); }
-  for (const [x, z] of [[17.5, 40], [-20.5, -44]]) { K.box(1.4, 1.2, 1.2, 0xd8d8d0, x, 7.8, z); for (let i = 0; i < 6; i++) K.cyl(.08, .08, 1.0, 0x55595b, x - .45 + (i % 3) * .45, 8.3 + Math.floor(i / 3) * .3, z + .3, Math.PI / 2, 0, 0, 6); }
   // phased-array radar faces on the island and the landing lights
   for (const [x, z, ry] of [[11.3, 4, Math.PI / 2], [17.7, 4, -Math.PI / 2]]) K.box(.1, 2.4, 2.4, 0x3a3f44, x, 16, z, 0, ry - Math.PI / 2, 0);
   for (let z = -50; z <= 54; z += 8) { K.box(.2, .1, .2, 0x7fd0ff, 11.6, 7.06, z); K.box(.2, .1, .2, 0x7fd0ff, -13, 7.06, z); }
@@ -14418,7 +14415,7 @@ CTL.ext.mg = {
         const eye = mgEye(), dir = mgDir(), tip = MGC.vm.localToWorld(new V3(0, .03, -1.55)), shooter = MGC.kind === 'tower' ? ISL.gun : o;
         const r = fireBullet(shooter, eye, dir, { dmg: MGC.kind === 'tower' ? 24 : 28, range: 360, spread: .009 + MGC.heat * .012, ap: .1, air: .3, tracer: MGC.n % 3 === 0, from: tip, tcol: 0xffd27a });
         if (r && r.unit && r.unit !== shooter) { MGC.hitT = .14; if (!r.unit.alive) MGC.kills++; }
-        MGC.kick += .012; MGC.flashT = .05; if (MGC.n % 2 === 0) { Snd.shot(tip, 'mg'); muzzle(tip, .35); }
+        MGC.kick += .012; MGC.flashT = .05; Snd.shot(tip, MGC.kind === 'tower' ? 'hmg' : 'mg'); if (MGC.n % 2 === 0) muzzle(tip, .35);
       }
     }
     // the gun turns with you; the AI leaves it alone
@@ -14633,6 +14630,391 @@ Truck.prototype.launchOne = function (p) {
   const v = rocketVel(from, q, 1.0) || rocketVel(from, q, .62); if (!v) return; const pr = launch('arty', from, v, this); if (pr) { pr.rkt = true; pr.def = MRKT; }
   for (let i = 0; i < 10; i++) spawnP(from, { tex: smokeTex, color: 0xd8d2c6, op: .75, size: rnd(1.5, 3), grow: 2.5, life: rnd(1.5, 3), vel: v.clone().normalize().multiplyScalar(-rnd(4, 12)).add(new V3(rnd(-2, 2), rnd(0, 2), rnd(-2, 2))), drag: 1.5 });
   spawnP(from, { add: true, color: 0xffc070, size: 3, grow: 0, life: .12 }); Snd.shot(from, 'rocket');
+};
+
+// ================= REALISTIC BATTLEFIELD SOUND =================
+// Every weapon gets its own recorded-style sample, synthesised once at the start: the supersonic crack, the muzzle blast,
+// the low body of the shot and the clatter of the bolt. They play with distance delay, air damping, left/right panning
+// and an outdoor echo (convolution reverb). Bullets that pass close crack and whizz, ricochets sing, brass tinkles,
+// and far away the battle goes on.
+const SND2 = { ready: false, sr: 44100, B: {}, voices: 0, lim: {}, heard: 0, ambT: 3, wind: null, revIn: null, right: new V3(), fwd: new V3(), last: {} };
+function s2rng(seed) { let s = (seed * 2654435761) >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 2147483648 - 1; }; }
+function s2norm(a, peak) { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i])); if (m > 0) { const k = peak / m; for (let i = 0; i < a.length; i++) a[i] *= k; } return a; }
+// second-order filters (the same maths a mixing desk uses)
+function s2bq(sr, type, f, q = .707) {
+  const w = 2 * Math.PI * Math.min(f, sr * .45) / sr, al = Math.sin(w) / (2 * q), c = Math.cos(w);
+  const b0 = type === 'lp' ? (1 - c) / 2 : (1 + c) / 2, b1 = type === 'lp' ? 1 - c : -(1 + c), b2 = b0, a0 = 1 + al, a1 = -2 * c, a2 = 1 - al;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return x => { const y = (b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; };
+}
+function s2finish(a, drive, peak) { s2norm(a, 1); const k = Math.tanh(drive); for (let i = 0; i < a.length; i++) a[i] = Math.tanh(a[i] * drive) / k; return s2norm(a, peak); }
+// the ground bounce and a building slap: darker copies a moment later
+function s2slap(sr, a, list) { const src = Float32Array.from(a); for (const [d, g, f] of list) { const k = Math.floor(d * sr), lp = s2bq(sr, 'lp', f || 2500); for (let i = k; i < a.length; i++) a[i] += lp(src[i - k]) * g; } }
+// a gunshot: N-wave pressure pulse + crack + low-passed muzzle blast + body thump + bolt clatter + low tail
+function s2gun(sr, o, seed) {
+  const R = s2rng(seed), n = Math.floor(o.len * sr), a = new Float32Array(n), TW = Math.PI * 2;
+  const L1 = s2bq(sr, 'lp', o.lp), L2 = s2bq(sr, 'lp', o.lp), H1 = s2bq(sr, 'hp', 60), T1 = s2bq(sr, 'lp', o.tlp || 260), T2 = s2bq(sr, 'lp', o.tlp || 260);
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, w = R(); let v = 0;
+    if (t < .0006) v += o.crack; else if (t < .0019) v -= o.crack * .55 * (1 - (t - .0006) / .0013);
+    v += w * o.crack * .55 * Math.exp(-t / .0008);
+    v += H1(L2(L1(w))) * 3.2 * o.blast * (1 - Math.exp(-t / .0004)) * Math.exp(-t / o.tau);
+    ph += TW * o.body * (1 - .4 * Math.min(1, t / (o.btau * 3))) / sr;
+    v += Math.sin(ph) * o.bamp * Math.exp(-t / o.btau) * (1 - Math.exp(-t / .0012));
+    if (o.tail) v += T2(T1(w)) * 14 * o.tail * Math.exp(-t / o.ttau) * Math.min(1, t / .012);
+    if (o.mech) for (const m of o.mech) { const tt = t - m.t; if (tt >= 0 && tt < .025) v += (Math.sin(TW * m.f * tt) + .6 * Math.sin(TW * m.f * 1.47 * tt)) * m.a * Math.exp(-tt / .0035) + w * m.a * .3 * Math.exp(-tt / .0009); }
+    a[i] = v;
+  }
+  s2slap(sr, a, o.slap || [[.008, .4, 3500], [.07, .14, 1500]]);
+  return s2finish(a, o.drive || 1.4, .95);
+}
+// an explosion: sharp crack, a deep boom that sinks in pitch, a roar of hot gas, then dirt and debris raining down
+function s2boom(sr, o, seed) {
+  const R = s2rng(seed), n = Math.floor(o.len * sr), a = new Float32Array(n), TW = Math.PI * 2;
+  const L1 = s2bq(sr, 'lp', o.lp), L2 = s2bq(sr, 'lp', o.lp), W1 = s2bq(sr, 'lp', 85), W2 = s2bq(sr, 'lp', 85), D1 = s2bq(sr, 'hp', 1200); let ph = 0;
+  const deb = []; for (let k = 0; k < o.debris; k++) deb.push({ t: .2 + Math.pow(Math.abs(R()), .7) * o.len * .7, a: .03 + Math.abs(R()) * .07 });
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, w = R(); let v = 0;
+    if (t < .0012) v += 1; else if (t < .0045) v -= .6 * (1 - (t - .0012) / .0033);
+    v += w * .6 * Math.exp(-t / .003);
+    v += L2(L1(w)) * 5 * Math.exp(-t / o.tau) * (1 - Math.exp(-t / .002));
+    v += W2(W1(w)) * 40 * o.rumble * Math.exp(-t / (o.tau * 3)) * Math.min(1, t / .04);
+    ph += TW * o.f0 * (.45 + .55 * Math.exp(-t / .12)) / sr; v += Math.sin(ph) * o.bamp * Math.exp(-t / o.btau) * (1 - Math.exp(-t / .004));
+    let db = 0; for (const d of deb) { const tt = t - d.t; if (tt >= 0 && tt < .02) db += w * d.a * Math.exp(-tt / .003); } v += D1(db);
+    a[i] = v;
+  }
+  s2slap(sr, a, [[.012, .35, 1200], [.11, .2, 700], [.3, .12, 500]]);
+  return s2finish(a, 1.3, .97);
+}
+// everything else: the crack of a bullet passing, the whine of a ricochet, brass on the ground, a rocket leaving its tube
+function s2misc(sr, kind, seed) {
+  const R = s2rng(seed), TW = Math.PI * 2;
+  if (kind === 'crack') {   // supersonic bullet passing close: a sharp N-wave and a short hiss with a falling tone
+    const n = Math.floor(.22 * sr), a = new Float32Array(n); let b = 0, ph = 0; const ab = 1 - Math.exp(-TW * 3000 / sr);
+    for (let i = 0; i < n; i++) { const t = i / sr, w = R(); let v = t < .00035 ? 1 : t < .0011 ? -.8 : 0; v += w * .5 * Math.exp(-t / .0007); b += ab * (w - b); v += (w - b) * .35 * Math.exp(-t / .03); ph += TW * (2600 - 1500 * Math.min(1, t / .12)) / sr; v += Math.sin(ph) * .08 * Math.exp(-t / .05) * Math.min(1, t / .005); a[i] = v; }
+    return s2norm(a, .95);
+  }
+  if (kind === 'rico') {    // ricochet whine
+    const n = Math.floor(.55 * sr), a = new Float32Array(n), f0 = 2200 + R() * 1400; let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, w = R(); ph += TW * f0 * (1 - .55 * t / .55) * (1 + .03 * Math.sin(TW * 23 * t)) / sr; a[i] = Math.sin(ph) * Math.exp(-t / .16) * Math.min(1, t / .004) * .7 + w * .6 * Math.exp(-t / .004); }
+    return s2norm(a, .8);
+  }
+  if (kind === 'brass') {   // empty cases bouncing on the ground
+    const n = Math.floor(.5 * sr), a = new Float32Array(n), hits = [[0, 1], [.09 + R() * .03, .55], [.16 + R() * .04, .3], [.21 + R() * .05, .18]];
+    for (let i = 0; i < n; i++) { const t = i / sr; let v = 0; for (const [h, g] of hits) { const tt = t - h; if (tt >= 0) v += g * (Math.sin(TW * 4300 * tt) * .6 + Math.sin(TW * 6150 * tt) * .4 + Math.sin(TW * 8900 * tt) * .25) * Math.exp(-tt / .018); } a[i] = v; }
+    return s2norm(a, .6);
+  }
+  if (kind === 'thud') {    // a bullet hitting dirt
+    const n = Math.floor(.12 * sr), a = new Float32Array(n), al = 1 - Math.exp(-TW * 900 / sr); let l = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, w = R(); l += al * (w - l); a[i] = l * 6 * Math.exp(-t / .018) + w * .3 * Math.exp(-t / .002); }
+    return s2norm(a, .8);
+  }
+  if (kind === 'launch') {  // rocket: a pop, then a tearing roar that fades into a hiss
+    const n = Math.floor(1.6 * sr), a = new Float32Array(n); let b1 = 0, b2 = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, w = R(), f = 400 + 2200 * Math.min(1, t / .5), al = 1 - Math.exp(-TW * f / sr); b1 += al * (w - b1); b2 += al * (b1 - b2); let v = (t < .002 ? 1 : 0) + w * .6 * Math.exp(-t / .006); v += (b1 - b2 * .6) * 3 * Math.min(1, t / .03) * Math.exp(-t / .55); v += w * .25 * Math.exp(-t / .9) * Math.min(1, t / .1); a[i] = v; }
+    for (let i = 0; i < n; i++) a[i] = Math.tanh(a[i] * 1.4); return s2norm(a, .9);
+  }
+  if (kind === 'clank') {   // a heavy breech or a gun cycling
+    const n = Math.floor(.18 * sr), a = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const t = i / sr, w = R(); a[i] = (Math.sin(TW * 1900 * t) + .7 * Math.sin(TW * 2770 * t) + .4 * Math.sin(TW * 4100 * t)) * Math.exp(-t / .03) + w * .5 * Math.exp(-t / .003); }
+    return s2norm(a, .7);
+  }
+  return new Float32Array(16);
+}
+// the outdoor echo: early reflections from the ground and buildings, then a dark diffuse tail
+function s2ir(ctx, dur) {
+  const sr = ctx.sampleRate, n = Math.floor(dur * sr), b = ctx.createBuffer(2, n, sr), TW = Math.PI * 2;
+  for (let c = 0; c < 2; c++) {
+    const d = b.getChannelData(c), R = s2rng(91 + c * 7); let lp = 0;
+    for (let i = 0; i < n; i++) { const t = i / sr, f = 7000 * Math.exp(-t / .3) + 450, al = 1 - Math.exp(-TW * f / sr); lp += al * (R() - lp); d[i] = lp * Math.exp(-t / .5) * Math.min(1, t / .025); }
+    for (const [t, g] of [[.018, .5], [.042, .35], [.071, .3], [.11, .25], [.16, .2], [.24, .15], [.37, .1]]) { const i = Math.floor((t + R() * .006) * sr); if (i < n) d[i] += g * (R() > 0 ? 1 : -1); }
+  }
+  return b;
+}
+// what each weapon sounds like
+const S2GUNS = {
+  rifle: { len: .45, crack: 1, lp: 2600, blast: 1, tau: .02, body: 150, bamp: .45, btau: .028, mech: [{ t: .045, f: 3600, a: .04 }] },
+  pistol: { len: .35, crack: .75, lp: 2300, blast: .9, tau: .016, body: 185, bamp: .45, btau: .02, mech: [{ t: .035, f: 4200, a: .04 }] },
+  mg: { len: .55, crack: 1, lp: 2000, blast: 1.15, tau: .03, body: 110, bamp: .6, btau: .04, tail: .12, ttau: .06, mech: [{ t: .03, f: 3100, a: .06 }, { t: .052, f: 2500, a: .04 }] },
+  hmg: { len: .7, crack: .9, lp: 1400, blast: 1.3, tau: .045, body: 76, bamp: .85, btau: .06, tail: .3, ttau: .1, mech: [{ t: .038, f: 2300, a: .07 }] },
+  sniper: { len: 1, crack: 1.1, lp: 1800, blast: 1.2, tau: .05, body: 92, bamp: .7, btau: .06, tail: .3, ttau: .16, slap: [[.009, .4, 3000], [.09, .22, 1200], [.23, .14, 800]] },
+  ac: { len: .8, crack: .9, lp: 1100, blast: 1.3, tau: .06, body: 68, bamp: 1, btau: .09, tail: .4, ttau: .13, mech: [{ t: .06, f: 1700, a: .08 }] },
+  tank: { len: 2.4, crack: 1, lp: 650, blast: 1.5, tau: .16, body: 46, bamp: 1.3, btau: .26, tail: 1, ttau: .55, tlp: 160, drive: 1.6, slap: [[.014, .4, 1500], [.13, .25, 700], [.33, .15, 500]] }
+};
+function snd2Build() {
+  const ctx = Snd.ctx; if (!ctx || SND2.building) return; SND2.building = true; const sr = SND2.sr = ctx.sampleRate;
+  const mk = a => { const b = ctx.createBuffer(1, a.length, sr); b.getChannelData(0).set(a); return b; };
+  const add = (k, f) => () => { (SND2.B[k] = SND2.B[k] || []).push(mk(f())); };
+  // the echo bus and the wind come first
+  const conv = ctx.createConvolver(); conv.buffer = s2ir(ctx, 1.9); const wet = ctx.createGain(); wet.gain.value = .6;
+  SND2.revIn = ctx.createGain(); SND2.revIn.connect(conv).connect(wet).connect(Snd.master);
+  const ws = ctx.createBufferSource(); ws.buffer = Snd.noise; ws.loop = true; const wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 380; wf.Q.value = .6;
+  const wg = ctx.createGain(); wg.gain.value = 0; ws.connect(wf).connect(wg).connect(Snd.master); ws.start(); SND2.wind = { g: wg, f: wf };
+  // the samples are made a few at a time so the game never stutters
+  const jobs = [];
+  for (const s of [1, 2, 3]) {
+    for (const k in S2GUNS) jobs.push(add(k, () => s2gun(sr, S2GUNS[k], s * 31 + k.length)));
+    for (const k of ['crack', 'rico', 'brass', 'thud', 'launch', 'clank']) jobs.push(add(k, () => s2misc(sr, k, s * 13)));
+    if (s < 3) { jobs.push(add('boomS', () => s2boom(sr, { len: 1.8, lp: 700, tau: .14, rumble: .5, f0: 70, bamp: .9, btau: .25, debris: 14 }, s))); jobs.push(add('boomL', () => s2boom(sr, { len: 3.4, lp: 420, tau: .3, rumble: 1, f0: 46, bamp: 1.2, btau: .5, debris: 30 }, s + 5))); }
+  }
+  SND2.ready = true;
+  const step = () => { const t0 = performance.now(); while (jobs.length && performance.now() - t0 < 10) { try { jobs.shift()(); } catch (e) { console.warn('snd2', e); } } if (jobs.length) setTimeout(step, 25); else SND2.done = true; };
+  setTimeout(step, 50);
+}
+const s2has = k => !!(SND2.ready && SND2.B[k] && SND2.B[k].length);
+const _sndInit2 = Snd.init.bind(Snd);
+Snd.init = function () { const r = _sndInit2(); try { snd2Build(); } catch (e) { console.warn('snd2', e); } return r; };
+// where you are listening from and which way you look
+function s2ear() { const cam = CTL.on ? CTL.cam : camera; return { p: state === 'possess' || CTL.on ? cam.position : (Snd.ear || cam.position), cam }; }
+function s2play(name, p, o = {}) {
+  const ctx = Snd.ctx; if (!ctx || !Snd.on || !SND2.ready || (typeof PAUSE !== 'undefined' && PAUSE.mute)) return false;
+  const L = SND2.B[name]; if (!L) return false;
+  const E = s2ear(), d = p ? E.p.distanceTo(p) : 0, rng = o.rng || 700;
+  if (d > rng * 3) return false;
+  if (SND2.voices > 40 && d > 90) return false; if (SND2.voices > 60) return false;
+  const ref = o.ref || 22, lvl = (o.vol ?? 1) * ref / (ref + d) * Math.max(0, 1 - d / (rng * 3)); if (lvl < .004) return false;
+  const t = ctx.currentTime + (o.noDelay ? 0 : Math.min(d / 343, 2.8)) + (o.at || 0);
+  const s = ctx.createBufferSource(); s.buffer = L[(Math.random() * L.length) | 0]; s.playbackRate.value = (o.rate || 1) * (1 + (Math.random() - .5) * (o.var ?? .07));
+  const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = Math.max(260, 20000 * Math.exp(-d / (o.air || 420))); lp.Q.value = .4;
+  const g = ctx.createGain(); g.gain.value = lvl; s.connect(lp).connect(g);
+  let out = g;
+  if (p && ctx.createStereoPanner && d > 1.5) {
+    SND2.right.setFromMatrixColumn(E.cam.matrixWorld, 0); const dx = p.x - E.p.x, dy = p.y - E.p.y, dz = p.z - E.p.z, L2 = Math.hypot(dx, dy, dz) || 1;
+    const pn = ctx.createStereoPanner(); pn.pan.value = clamp((dx * SND2.right.x + dy * SND2.right.y + dz * SND2.right.z) / L2 * .85, -.85, .85); g.connect(pn); out = pn;
+  }
+  out.connect(Snd.master);
+  const send = ctx.createGain(); send.gain.value = lvl * (o.wet ?? 1) * (.18 + .75 * Math.min(1, d / 450)); lp.connect(send).connect(SND2.revIn);
+  SND2.voices++; s.onended = () => { SND2.voices--; try { send.disconnect(); out.disconnect(); } catch (e) { } };
+  s.start(t); if (o.dur) s.stop(t + o.dur);
+  return true;
+}
+// the old sounds now use the new samples
+const _shotOld = Snd.shot.bind(Snd);
+const S2MAP = { rifle: 'rifle', pistol: 'pistol', mg: 'mg', hmg: 'hmg', sniper: 'sniper', cannon30: 'ac', tank: 'tank', rocket: 'launch' };
+Snd.shot = function (p, kind) {
+  if (!S2MAP[kind] || !s2has(S2MAP[kind])) return _shotOld(p, kind === 'hmg' ? 'mg' : kind === 'sniper' ? 'cannon30' : kind === 'pistol' ? 'rifle' : kind);
+  SND2.heard++;
+  const E = s2ear(), d = p ? E.p.distanceTo(p) : 0, own = d < 4;
+  switch (kind) {
+    case 'rifle': s2play('rifle', p, { vol: own ? .8 : 1, rng: 600 }); break;
+    case 'pistol': s2play('pistol', p, { vol: own ? .7 : .85, rng: 400 }); break;
+    case 'mg': s2play('mg', p, { vol: own ? .85 : 1.05, rng: 700 }); if (own && Math.random() < .5) s2play('brass', p, { vol: .25, at: .3 + Math.random() * .2, noDelay: true, rng: 30 }); break;
+    case 'hmg': s2play('hmg', p, { vol: own ? .9 : 1.15, rng: 900 }); if (own && Math.random() < .45) s2play('brass', p, { vol: .3, rate: .8, at: .35 + Math.random() * .2, noDelay: true, rng: 30 }); break;
+    case 'sniper': s2play('sniper', p, { vol: 1.2, rng: 1200, air: 600 }); break;
+    case 'cannon30': s2play('ac', p, { vol: 1.1, rng: 1000, air: 520 }); break;
+    case 'tank': s2play('tank', p, { vol: 1.5, rng: 1800, air: 800, ref: 30 }); if (d < 60) s2play('clank', p, { vol: .35, at: 1.6, rng: 80 }); break;
+    case 'rocket': s2play('launch', p, { vol: 1.1, rng: 900, air: 600 }); break;
+    default: return _shotOld(p, kind);
+  }
+};
+const _boomOld = Snd.boom.bind(Snd);
+Snd.boom = function (p, size) {
+  if (!s2has('boomS') || !s2has('boomL')) return _boomOld(p, size);
+  const big = size >= 1.6; s2play(big ? 'boomL' : 'boomS', p, { vol: Math.min(1.9, .8 + size * .45), rng: 1000 + size * 500, air: 700 + size * 150, ref: 30, var: .12, rate: big ? 1 : 1.15 - Math.min(.3, size * .1) });
+  // a big blast close by also gets the old deep sub thump
+  if (size > 1.2 && Snd.dist(p) < 400) _boomOld(p, size * .5);
+};
+// different guns, different voices
+if (typeof ROLES !== 'undefined') { if (ROLES.sniper) ROLES.sniper.snd = 'sniper'; if (ROLES.pistol) ROLES.pistol.snd = 'pistol'; }
+// bullets that pass you crack and whizz, ricochets sing, dirt thuds
+const _fireBulletS = fireBullet;
+fireBullet = function (shooter, origin, dir, o) {
+  const r = _fireBulletS(shooter, origin, dir, o);
+  if (!SND2.ready || !r || !r.point) return r;
+  const E = s2ear(), ear = E.p, now = SIMT;
+  if (origin.distanceToSquared(ear) > 144) {
+    const ab = r.point.clone().sub(origin), L = ab.length(); if (L > 1) { ab.divideScalar(L); const k = clamp(ear.clone().sub(origin).dot(ab), 0, L), c = origin.clone().addScaledVector(ab, k), cd = c.distanceTo(ear);
+      if (cd < 7 && now - (SND2.last.crack || 0) > .045) { SND2.last.crack = now; s2play('crack', c, { vol: .9 * (1 - cd / 8), noDelay: true, rng: 40, ref: 6, var: .2 }); } }
+  }
+  const pd = r.point.distanceTo(ear);
+  if (r.kind === 'metal' && pd < 90 && Math.random() < .35 && now - (SND2.last.rico || 0) > .12) { SND2.last.rico = now; s2play('rico', r.point, { vol: .55, rng: 120, var: .25 }); }
+  else if (r.kind === 'ground' && pd < 35 && Math.random() < .5 && now - (SND2.last.thud || 0) > .05) { SND2.last.thud = now; s2play('thud', r.point, { vol: .5, rng: 50 }); }
+  return r;
+};
+// far away, the battle goes on: distant machine guns, artillery, the odd explosion, and the wind
+function updateSoundscape(dt) {
+  if (!SND2.ready || !Snd.on || (state !== 'play' && state !== 'possess')) return;
+  const E = s2ear(), t = Snd.ctx.currentTime, wind = .02 + (typeof WXS !== 'undefined' ? WXS.wind.length() * .006 + WXS.storm * .05 : 0);
+  SND2.wind.g.gain.setTargetAtTime(Math.min(.12, wind), t, .8); SND2.wind.f.frequency.setTargetAtTime(300 + Math.sin(SIMT * .3) * 120, t, .5);
+  SND2.heardRate = lerp(SND2.heardRate || 0, SND2.heard / Math.max(dt, .016), Math.min(1, dt * .5)); SND2.heard = 0;
+  SND2.ambT -= dt; if (SND2.ambT > 0) return;
+  const fight = clamp((SND2.heardRate || 0) / 12, 0, 1), alive = units.length > 30 ? 1 : .5;
+  SND2.ambT = rnd(1.2, 4.5) / (.4 + fight * 1.2 + alive * .3);
+  const a = rnd(0, Math.PI * 2), far = rnd(900, 2400), p = E.p.clone().add(new V3(Math.cos(a) * far, -E.p.y + 5, Math.sin(a) * far)), r = Math.random();
+  if (r < .5) { const n = 4 + (Math.random() * 12 | 0), gap = rnd(.07, .11), kind = Math.random() < .3 ? 'hmg' : 'mg'; for (let i = 0; i < n; i++) s2play(kind, p, { vol: 2.4, at: i * gap, rng: 1500, air: 380, noDelay: true }); }
+  else if (r < .75) { const n = 1 + (Math.random() * 3 | 0); for (let i = 0; i < n; i++) s2play('rifle', p.clone().add(new V3(rnd(-60, 60), 0, rnd(-60, 60))), { vol: 2.2, at: i * rnd(.2, .6), rng: 1500, noDelay: true }); }
+  else if (r < .93) s2play('boomS', p, { vol: 1.6, rng: 2600, air: 500, noDelay: true, rate: .8 });
+  else s2play('boomL', p, { vol: 2, rng: 3200, air: 450, noDelay: true, rate: .75 });
+};
+const _updateWavesSnd = updateWaves;
+updateWaves = function (dt) { _updateWavesSnd(dt); updateSoundscape(dt); };
+
+// ================= CARRIER DEFENCES: C-RAM / PHALANX GUNS, VLS MISSILE SILOS, RAM AND SEA SPARROW PODS, HELICOPTER SPOTS =================
+// positions on the carrier model (deck at y 7)
+const CDEF = {
+  ciws: [[14.0, 52], [-12.4, 54], [16.0, -54], [-19.4, -50]],
+  ram: [[18.4, -12], [-22, -44]],
+  ss: [[18.4, 4]],
+  vls: [[-16.6, -22], [13.2, -22]],
+  pads: [[-14.5, -36], [-14.5, -18], [2, -52], [-8, -52]]
+};
+// the shared models: a Phalanx mount (white radome, six barrels), a RAM box with 21 tubes, a Sea Sparrow box with 8 cells
+const CG = {
+  ciwsBase: bakeGeo(K => { K.cyl(.95, 1.05, .7, 0x9aa0a4, 0, .35, 0, 0, 0, 0, 16); }),
+  ciwsTop: bakeGeo(K => {
+    K.box(1.5, .55, 1.6, 0xd8d8d0, 0, .95, -.1); K.cyl(.62, .62, 1.6, 0xeeeee8, 0, 2.05, -.2, 0, 0, 0, 16); K.sph(.62, 0xeeeee8, 0, 2.85, -.2, 1, .9, 1, 14);
+    K.box(.5, .9, .9, 0xd8d8d0, .72, 1.3, -.35); K.box(.05, .3, .5, 0x2a2b2c, .98, 1.4, -.35);
+  }),
+  ciwsGun: bakeGeo(K => {
+    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; K.tube(.045, .045, 1.7, 0x2a2b2c, Math.cos(a) * .11, Math.sin(a) * .11, .85, 8); }
+    K.cyl(.2, .2, .12, 0x55595b, 0, 0, 1.55, Math.PI / 2, 0, 0, 12); K.cyl(.2, .2, .12, 0x55595b, 0, 0, .7, Math.PI / 2, 0, 0, 12); K.box(.55, .5, .6, 0x8a8f94, 0, 0, -.05);
+  }),
+  ramBox: bakeGeo(K => {
+    K.cyl(.5, .6, .8, 0x9aa0a4, 0, .4, 0, 0, 0, 0, 12); K.box(1.7, 1.3, 2.1, 0xd8d8d0, 0, 1.55, 0);
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) K.cyl(.09, .09, .05, 0x2a2b2c, -.6 + c * .2, 1.15 + r * .38, 1.06, Math.PI / 2, 0, 0, 8);
+    K.box(.12, .9, 1.4, 0xc8c8c0, -.92, 1.55, -.2); K.box(.12, .9, 1.4, 0xc8c8c0, .92, 1.55, -.2);
+  }),
+  ssBox: bakeGeo(K => {
+    K.cyl(.6, .7, .9, 0x9aa0a4, 0, .45, 0, 0, 0, 0, 12); K.box(2.2, 1.5, 3, 0xd8d8d0, 0, 1.75, .1);
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 4; c++) K.box(.42, .55, .06, 0x3a3f44, -.72 + c * .48, 1.38 + r * .7, 1.62);
+  }),
+  vlsDeck: bakeGeo(K => {
+    K.box(2.7, .18, 5.0, 0x5c6166, 0, .05, 0); K.box(2.9, .1, 5.2, 0xd9b43a, 0, 0, 0);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) K.box(1.06, .2, 1.06, 0x2a2b2c, -.62 + c * 1.24, .08, -1.86 + r * 1.24);
+  }),
+  hatch: new THREE.BoxGeometry(1.0, .09, 1.0).translate(0, .045, .5),
+  // helicopter spots: a yellow ring, a white H, a line to the deck edge
+  pad: bakeGeo(K => {
+    for (let i = 0; i < 28; i++) { const a = i / 28 * Math.PI * 2; K.box(1.05, .05, .25, 0xd9b43a, Math.cos(a) * 4.6, 7.07, Math.sin(a) * 4.6, 0, -a + Math.PI / 2, 0); }
+    K.box(.35, .05, 3, 0xf2f2ee, -1, 7.08, 0); K.box(.35, .05, 3, 0xf2f2ee, 1, 7.08, 0); K.box(1.7, .05, .35, 0xf2f2ee, 0, 7.08, 0);
+  })
+};
+const CHMAT = new THREE.MeshLambertMaterial({ color: 0x4f5459 });
+function buildCarrierDef(s) {
+  const M = s.model || s.group, D = s.cdef = { ciws: [], ram: [], vls: [], scanT: 0, threats: [], sndT: 0, vlsCd: 0 };
+  const geoMesh = (g, x, y, z, parent) => { const m = new THREE.Mesh(g, VCMAT); m.position.set(x, y, z); (parent || M).add(m); return m; };
+  for (const [x, z] of CDEF.ciws) {
+    geoMesh(CG.ciwsBase, x, 7, z); const yaw = new THREE.Group(); yaw.position.set(x, 7.7, z); M.add(yaw); geoMesh(CG.ciwsTop, 0, -.7, 0, yaw);
+    const pit = new THREE.Group(); pit.position.set(0, .95, .45); yaw.add(pit); const gun = geoMesh(CG.ciwsGun, 0, 0, 0, pit);
+    D.ciws.push({ x, z, yaw, pit, gun, ty: 0, tp: 0, tgt: null, fire: 0, cd: rnd(0, .1), snd: 0, ammo: 1550 });
+  }
+  for (const [x, z] of CDEF.ram) { const y = new THREE.Group(); y.position.set(x, 7, z); M.add(y); geoMesh(CG.ramBox, 0, 0, 0, y); D.ram.push({ x, z, yaw: y, n: 21, cd: rnd(0, 3), kind: 'ram' }); }
+  for (const [x, z] of CDEF.ss) { const y = new THREE.Group(); y.position.set(x, 7, z); M.add(y); geoMesh(CG.ssBox, 0, 0, 0, y); D.ram.push({ x, z, yaw: y, n: 8, cd: rnd(0, 3), kind: 'ss' }); }
+  for (const [x, z] of CDEF.vls) {
+    geoMesh(CG.vlsDeck, x, 7.0, z);
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 2; c++) { const h = new THREE.Group(); h.position.set(x - .62 + c * 1.24 - .5 * 0, 7.18, z - 1.86 + r * 1.24 - .5); M.add(h); const m = new THREE.Mesh(CG.hatch, CHMAT); m.position.x = 0; h.add(m); D.vls.push({ h, x: x - .62 + c * 1.24, z: z - 1.86 + r * 1.24, open: 0, want: 0, ready: true, rel: 0 }); }
+  }
+  for (const [x, z] of CDEF.pads) { const m = new THREE.Mesh(CG.pad, VCMAT); m.position.set(x, 0, z); M.add(m); }
+  // a Seahawk parked on the second spot, rotors folded back
+  if (GEO_CACHE['hb' + s.team]) { const h = new THREE.Mesh(GEO_CACHE['hb' + s.team], VCMAT); h.position.set(CDEF.pads[1][0], 8.75, CDEF.pads[1][1]); h.rotation.y = Math.PI / 2; M.add(h); }
+}
+// which threats are coming: enemy missiles, rockets, shells and bombs on their way in; drones; aircraft and helicopters
+function carrierThreats(s) {
+  const P = s.pos, T = [], foe = u => u.alive && !u.hidden && u.team !== undefined && u.team !== s.team && u.team >= 0;
+  for (const pr of projectiles) {
+    if (pr.team === s.team || pr.type === 'grenade' || pr.dead) continue; const dx = P.x - pr.pos.x, dz = P.z - pr.pos.z, d = Math.hypot(dx, dz); if (d > 1500) continue;
+    const v = pr.vel, vh = Math.hypot(v.x, v.z) || 1, closing = (v.x * dx + v.z * dz) / (vh * d || 1);
+    const miss = Math.abs(v.x * dz - v.z * dx) / vh; if ((closing > .3 && miss < 120) || (pr.target && pr.target === s) || d < 160) T.push({ pr, p: pr.pos, d, w: pr.type === 'missile' ? 3 : pr.type === 'bomb' ? 2.5 : 2 });
+  }
+  for (const u of units) {
+    if (!foe(u)) continue; const air = u.type === 'drone' || u.type === 'jet' || u.type === 'heli'; if (!air) continue;
+    const d = u.pos.distanceTo(P); if (d > (u.type === 'drone' ? 1600 : 1400)) continue; T.push({ u, p: u.pos, d, w: u.type === 'drone' ? 2.2 : 1.4 });
+  }
+  T.sort((a, b) => a.d / a.w - b.d / b.w); return T;
+}
+const _shipWeaponsCD = Ship.prototype.weapons;
+Ship.prototype.weapons = function (dt) {
+  if (this.variant !== 'carrier') return _shipWeaponsCD.call(this, dt);
+  this.aaCd = Math.max(this.aaCd, .5); _shipWeaponsCD.call(this, dt);   // the old invisible guns are replaced by the real mounts
+  if (!this.alive) return; if (!this.cdef) buildCarrierDef(this); const D = this.cdef, M = this.model || this.group;
+  D.scanT -= dt; if (D.scanT <= 0) { D.scanT = .3; D.threats = carrierThreats(this); }
+  const live = D.threats.filter(t => t.pr ? projectiles.includes(t.pr) : t.u.alive);
+  // ---- the four C-RAM / Phalanx guns ----
+  for (const C of D.ciws) {
+    const wp = C.yaw.getWorldPosition(new V3());
+    let t = C.tgt && (C.tgt.pr ? projectiles.includes(C.tgt.pr) : C.tgt.u && C.tgt.u.alive) && C.tgt.p.distanceTo(wp) < 1500 ? C.tgt : null;
+    if (!t) { t = live.filter(x => x.p.distanceTo(wp) < 1500).sort((a, b) => a.p.distanceTo(wp) / a.w - b.p.distanceTo(wp) / b.w)[0] || null; C.tgt = t; }
+    if (t) {
+      const tp = t.pr ? t.pr.pos.clone().addScaledVector(t.pr.vel, t.p.distanceTo(wp) / 1100) : t.u.center().clone().addScaledVector(t.u.velocity(), t.p.distanceTo(wp) / 1100);
+      const l = M.worldToLocal(tp.clone()), dx = l.x - C.x, dz = l.z - C.z, dy = l.y - 8.6;
+      C.ty = Math.atan2(dx, dz); C.tp = Math.atan2(dy, Math.hypot(dx, dz));
+      C.yaw.rotation.y += clamp(angDiff(C.yaw.rotation.y, C.ty), -4 * dt, 4 * dt); C.pit.rotation.x = lerp(C.pit.rotation.x, -clamp(C.tp, -.3, 1.4), Math.min(1, dt * 8));
+      const aligned = Math.abs(angDiff(C.yaw.rotation.y, C.ty)) < .08;
+      if (aligned && C.ammo > 0) {
+        C.gun.rotation.z += dt * 60; C.cd -= dt; C.fire = .25;
+        if (C.cd <= 0) {
+          C.cd = .1; C.ammo -= 7; const from = C.gun.localToWorld(new V3(0, 0, 1.8));
+          tracer(from, tp.clone().add(new V3(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3))), 0xffc26b, 1100, 9); if (Math.random() < .5) spawnP(from, { add: true, color: 0xffd27a, size: 1.1, grow: 0, life: .05 });
+          if (t.pr) { const d = from.distanceTo(t.pr.pos), pk = (t.pr.type === 'missile' ? .16 : .24) * clamp(1.15 - d / 1500, .15, 1); if (Math.random() < pk) { t.pr.dead = true; explosion(t.pr.pos.clone(), .9, { air: true }); const i = projectiles.indexOf(t.pr); if (i >= 0) { projectiles.splice(i, 1); scene.remove(t.pr.m); } C.tgt = null; if (this.team === CMD.team && noteOnce('ciwsKill', 6)) addFeed(null, null, '🛡 C-RAM schiet een inkomend projectiel neer boven het vliegdekschip'); } }
+          else fireBullet(this, from, tp.clone().sub(from).normalize(), { dmg: 42, range: 1600, spread: .01, ap: .1, air: 1, tracer: false });
+        }
+        C.snd -= dt; if (C.snd <= 0) { C.snd = 1.05; if (s2has('ciws')) s2play('ciws', C.yaw.getWorldPosition(new V3()), { vol: 1.5, rng: 1400, air: 650, var: .03 }); else Snd.shot(from0(C), 'cannon30'); }
+      } else C.snd = 0;
+    } else { C.snd = 0; C.yaw.rotation.y += angDiff(C.yaw.rotation.y, 0) * Math.min(1, dt * .5); }
+    if (C.ammo < 1550) C.ammo = Math.min(1550, C.ammo + dt * 25);   // the magazine is refilled from below decks
+  }
+  // ---- RAM and Sea Sparrow pods: turn toward an aircraft or drone and fire ----
+  const airT = live.filter(t => t.u);
+  for (const L of D.ram) {
+    L.cd -= dt; if (L.n < (L.kind === 'ram' ? 21 : 8)) { L.rel = (L.rel || 0) + dt; if (L.rel > 18) { L.rel = 0; L.n++; } }
+    const t = airT.filter(x => x.d < (L.kind === 'ram' ? 1800 : 2600))[0];
+    if (!t) continue; const l = M.worldToLocal(t.u.center().clone()), want = Math.atan2(l.x - L.x, l.z - L.z);
+    L.yaw.rotation.y += clamp(angDiff(L.yaw.rotation.y, want), -2 * dt, 2 * dt);
+    if (L.cd <= 0 && L.n > 0 && Math.abs(angDiff(L.yaw.rotation.y, want)) < .12) {
+      L.cd = L.kind === 'ram' ? 2.2 : 3.5; L.n--; const from = L.yaw.localToWorld(new V3(rnd(-.5, .5), 1.6, 1.4)), dir = t.u.center().clone().sub(from).normalize(); dir.y = Math.max(dir.y, .25); dir.normalize();
+      const pr = launch('missile', from, dir.multiplyScalar(140), this, t.u); if (pr) pr.def = Object.assign({}, pr.def, { life: 12, dmg: 330 });
+      for (let i = 0; i < 12; i++) spawnP(from, { tex: smokeTex, color: 0xe8e4da, op: .8, size: rnd(1.5, 3), grow: 2.5, life: rnd(1.5, 3), vel: dir.clone().multiplyScalar(-rnd(3, 9)).add(new V3(rnd(-2, 2), rnd(0, 2), rnd(-2, 2))), drag: 1.2 });
+      Snd.shot(from, 'rocket'); if (this.team === CMD.team && noteOnce('ramFire', 8)) addFeed(null, null, `🚀 ${L.kind === 'ram' ? 'RAM' : 'Sea Sparrow'} gelanceerd vanaf het vliegdekschip`);
+    }
+  }
+  // ---- VLS silos: a hatch flips open, the missile climbs straight up and then turns to the target ----
+  D.vlsCd -= dt;
+  const far = airT.filter(x => x.d < 3200 && (x.u.type === 'jet' || x.u.type === 'heli' || (x.u.type === 'drone' && x.d > 500)));
+  if (D.vlsCd <= 0 && far.length) {
+    const cell = D.vls.find(c => c.ready && c.open < .05);
+    if (cell) {
+      D.vlsCd = 4; cell.ready = false; cell.want = 1; cell.rel = 50; const T = far[(Math.random() * Math.min(2, far.length)) | 0].u;
+      setTimeout(() => {
+        if (!this.alive) return; const from = M.localToWorld(new V3(cell.x, 8.2, cell.z));
+        const pr = launch('missile', from, new V3(0, 90, 0), this, T); if (pr) pr.def = Object.assign({}, pr.def, { life: 16, dmg: 380 });
+        for (let i = 0; i < 26; i++) spawnP(from, { tex: smokeTex, must: i < 6, color: 0xeeeae2, op: .85, size: rnd(2, 4.5), grow: 2.6, life: rnd(2, 4.5), vel: new V3(rnd(-6, 6), rnd(-1, 4), rnd(-6, 6)), drag: 1 });
+        spawnP(from, { add: true, color: 0xffd27a, size: 6, grow: .3, life: .25 }); Snd.shot(from, 'rocket'); if (s2has('launch')) s2play('launch', from, { vol: 1.4, rate: .8, rng: 1400 });
+        if (this.team === CMD.team && noteOnce('vlsFire', 8)) addFeed(null, null, '🚀 Raket uit de silo (VLS) van het vliegdekschip');
+        setTimeout(() => { cell.want = 0; }, 1500);
+      }, 700);
+    }
+  }
+  for (const c of D.vls) {
+    c.open += clamp(c.want - c.open, -dt * 1.6, dt * 1.6); c.h.rotation.x = -c.open * 1.9;
+    if (!c.ready) { c.rel -= dt; if (c.rel <= 0 && c.open < .05) c.ready = true; }
+  }
+};
+const from0 = C => C.gun.localToWorld(new V3(0, 0, 1.8));
+// the sound of a Phalanx: 75 rounds a second, a continuous tearing roar
+function s2ciws(sr, seed) {
+  const R = s2rng(seed), n = Math.floor(1.1 * sr), a = new Float32Array(n), L1 = s2bq(sr, 'lp', 1700), L2 = s2bq(sr, 'lp', 1700), TW = Math.PI * 2, per = 1 / 75;
+  let ph = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr, tt = t % per, w = R(), env = Math.min(1, t / .03) * (t > .95 ? Math.max(0, 1 - (t - .95) / .15) : 1);
+    let v = (tt < .0003 ? .8 : 0) + w * .5 * Math.exp(-tt / .0007) + L2(L1(w)) * 2.8 * Math.exp(-tt / .006) + Math.sin(TW * 210 * tt) * .5 * Math.exp(-tt / .004);
+    ph += TW * 480 / sr; v += Math.sin(ph) * .05;
+    a[i] = v * env;
+  }
+  s2slap(sr, a, [[.01, .35, 2500], [.08, .15, 1200]]);
+  return s2finish(a, 1.4, .95);
+}
+const _snd2BuildCD = snd2Build;
+snd2Build = function () {
+  _snd2BuildCD();
+  if (!Snd.ctx || SND2.B.ciws) return; const sr = Snd.ctx.sampleRate;
+  SND2.B.ciws = []; setTimeout(() => { for (const s of [1, 2]) { const a = s2ciws(sr, s), b = Snd.ctx.createBuffer(1, a.length, sr); b.getChannelData(0).set(a); SND2.B.ciws.push(b); } }, 400);
+};
+// the SAS helicopter starts from the first helicopter spot
+const _deliverPad = deliver;
+deliver = function (kind, team, p) {
+  const C = kind === 'sf' && INT.sfFrom && INT.sfFrom.alive ? INT.sfFrom : null; const r = _deliverPad(kind, team, p);
+  if (C) { const h = units.slice().reverse().find(u => u.type === 'heli' && u.sf && u.alive); if (h) { const M = C.model || C.group; h.pos.copy(M.localToWorld(new V3(CDEF.pads[0][0], 10, CDEF.pads[0][1]))); } }
+  return r;
 };
 
 </script>
