@@ -14911,6 +14911,7 @@ function buildCarrierDef(s) {
 // which threats are coming: enemy missiles, rockets, shells and bombs on their way in; drones; aircraft and helicopters
 function carrierThreats(s) {
   const P = s.pos, T = [], foe = u => u.alive && !u.hidden && u.team !== undefined && u.team !== s.team && u.team >= 0;
+  for (const R of ROCKS) { if (R.z && R.z.team === s.team) continue; const d = Math.hypot(P.x - R.p.x, P.z - R.p.z); if (d < 1500) T.push({ rock: R, p: R.p, d, w: 3 }); }
   for (const pr of projectiles) {
     if (pr.team === s.team || pr.type === 'grenade' || pr.dead) continue; const dx = P.x - pr.pos.x, dz = P.z - pr.pos.z, d = Math.hypot(dx, dz); if (d > 1500) continue;
     const v = pr.vel, vh = Math.hypot(v.x, v.z) || 1, closing = (v.x * dx + v.z * dz) / (vh * d || 1);
@@ -14928,14 +14929,14 @@ Ship.prototype.weapons = function (dt) {
   this.aaCd = Math.max(this.aaCd, .5); _shipWeaponsCD.call(this, dt);   // the old invisible guns are replaced by the real mounts
   if (!this.alive) return; if (!this.cdef) buildCarrierDef(this); const D = this.cdef, M = this.model || this.group;
   D.scanT -= dt; if (D.scanT <= 0) { D.scanT = .3; D.threats = carrierThreats(this); }
-  const live = D.threats.filter(t => t.pr ? projectiles.includes(t.pr) : t.u.alive);
+  const live = D.threats.filter(t => t.rock ? ROCKS.includes(t.rock) : t.pr ? projectiles.includes(t.pr) : t.u.alive);
   // ---- the four C-RAM / Phalanx guns ----
   for (const C of D.ciws) {
     const wp = C.yaw.getWorldPosition(new V3());
-    let t = C.tgt && (C.tgt.pr ? projectiles.includes(C.tgt.pr) : C.tgt.u && C.tgt.u.alive) && C.tgt.p.distanceTo(wp) < 1500 ? C.tgt : null;
+    let t = C.tgt && (C.tgt.rock ? ROCKS.includes(C.tgt.rock) : C.tgt.pr ? projectiles.includes(C.tgt.pr) : C.tgt.u && C.tgt.u.alive) && C.tgt.p.distanceTo(wp) < 1500 ? C.tgt : null;
     if (!t) { t = live.filter(x => x.p.distanceTo(wp) < 1500).sort((a, b) => a.p.distanceTo(wp) / a.w - b.p.distanceTo(wp) / b.w)[0] || null; C.tgt = t; }
     if (t) {
-      const tp = t.pr ? t.pr.pos.clone().addScaledVector(t.pr.vel, t.p.distanceTo(wp) / 1100) : t.u.center().clone().addScaledVector(t.u.velocity(), t.p.distanceTo(wp) / 1100);
+      const tp = t.rock ? t.rock.p.clone().addScaledVector(t.rock.v, t.p.distanceTo(wp) / 1100) : t.pr ? t.pr.pos.clone().addScaledVector(t.pr.vel, t.p.distanceTo(wp) / 1100) : t.u.center().clone().addScaledVector(t.u.velocity(), t.p.distanceTo(wp) / 1100);
       const l = M.worldToLocal(tp.clone()), dx = l.x - C.x, dz = l.z - C.z, dy = l.y - 8.6;
       C.ty = Math.atan2(dx, dz); C.tp = Math.atan2(dy, Math.hypot(dx, dz));
       C.yaw.rotation.y += clamp(angDiff(C.yaw.rotation.y, C.ty), -4 * dt, 4 * dt); C.pit.rotation.x = lerp(C.pit.rotation.x, -clamp(C.tp, -.3, 1.4), Math.min(1, dt * 8));
@@ -14945,7 +14946,8 @@ Ship.prototype.weapons = function (dt) {
         if (C.cd <= 0) {
           C.cd = .1; C.ammo -= 7; const from = C.gun.localToWorld(new V3(0, 0, 1.8));
           tracer(from, tp.clone().add(new V3(rnd(-3, 3), rnd(-3, 3), rnd(-3, 3))), 0xffc26b, 1100, 9); if (Math.random() < .5) spawnP(from, { add: true, color: 0xffd27a, size: 1.1, grow: 0, life: .05 });
-          if (t.pr) { const d = from.distanceTo(t.pr.pos), pk = (t.pr.type === 'missile' ? .16 : .24) * clamp(1.15 - d / 1500, .15, 1); if (Math.random() < pk) { t.pr.dead = true; explosion(t.pr.pos.clone(), .9, { air: true }); const i = projectiles.indexOf(t.pr); if (i >= 0) { projectiles.splice(i, 1); scene.remove(t.pr.m); } C.tgt = null; if (this.team === CMD.team && noteOnce('ciwsKill', 6)) addFeed(null, null, '🛡 C-RAM schiet een inkomend projectiel neer boven het vliegdekschip'); } }
+          if (t.rock) { if (pdHitRock(t.rock, 45, from)) C.tgt = null; }
+          else if (t.pr) { const d = from.distanceTo(t.pr.pos), pk = (t.pr.type === 'missile' ? .16 : .24) * clamp(1.15 - d / 1500, .15, 1); if (Math.random() < pk) { t.pr.dead = true; explosion(t.pr.pos.clone(), .9, { air: true }); const i = projectiles.indexOf(t.pr); if (i >= 0) { projectiles.splice(i, 1); scene.remove(t.pr.m); } C.tgt = null; if (this.team === CMD.team && noteOnce('ciwsKill', 6)) addFeed(null, null, '🛡 C-RAM schiet een inkomend projectiel neer boven het vliegdekschip'); } }
           else fireBullet(this, from, tp.clone().sub(from).normalize(), { dmg: 42, range: 1600, spread: .01, ap: .1, air: 1, tracer: false });
         }
         C.snd -= dt; if (C.snd <= 0) { C.snd = 1.05; if (s2has('ciws')) s2play('ciws', C.yaw.getWorldPosition(new V3()), { vol: 1.5, rng: 1400, air: 650, var: .03 }); else Snd.shot(from0(C), 'cannon30'); }
@@ -15015,6 +15017,180 @@ deliver = function (kind, team, p) {
   const C = kind === 'sf' && INT.sfFrom && INT.sfFrom.alive ? INT.sfFrom : null; const r = _deliverPad(kind, team, p);
   if (C) { const h = units.slice().reverse().find(u => u.type === 'heli' && u.sf && u.alive); if (h) { const M = C.model || C.group; h.pos.copy(M.localToWorld(new V3(CDEF.pads[0][0], 10, CDEF.pads[0][1]))); } }
   return r;
+};
+
+// ================= POINT DEFENCE: THE GUNS SHOOT DOWN THE GIANTS' ROCKS AND INCOMING ROCKETS =================
+// fort towers, island turrets, MG posts, anti-air tanks and the carrier's C-RAM all go after rocks and rockets
+// flying at them, and your own bullets can hit them too
+const PD = { threats: [], scanT: 0, kills: 0, sndT: 0 };
+const PD_PR = { arty: 1, rocket: 1, missile: 1, shell: 1, bomb: 1 };
+// a rock breaks apart in the air: chunks, dust, a dull crack
+function pdShatterRock(R) {
+  const i = ROCKS.indexOf(R); if (i < 0) return; ROCKS.splice(i, 1); scene.remove(R.m);
+  const p = R.p.clone(), k = R.k || 1;
+  for (let j = 0; j < 14; j++) spawnP(p, { color: 0x6b6458, size: rnd(.4, 1.1) * k, grow: 0, life: rnd(1.2, 2.4), vel: new V3(rnd(-1, 1), rnd(-.2, 1), rnd(-1, 1)).multiplyScalar(14 * k).add(R.v.clone().multiplyScalar(.4)), grav: -22, must: j < 4 });
+  for (let j = 0; j < 8; j++) spawnP(p, { tex: smokeTex, color: 0x8a7c62, op: .7, size: rnd(2, 4) * k, grow: 2.5, life: rnd(1.5, 3), vel: new V3(rnd(-4, 4), rnd(-1, 3), rnd(-4, 4)), drag: 1.2 });
+  spawnP(p, { add: true, color: 0xffd8a0, size: 4 * k, grow: .3, life: .12 });
+  if (typeof s2has === 'function' && s2has('boomS')) s2play('boomS', p, { vol: .7, rate: 1.6, rng: 700 }); else Snd.burst(p, { f: 300, type: 'lowpass', dur: .5, vol: .7, brown: true, rng: 600 });
+  PD.kills++; if (noteOnce('rockDown', 5)) addFeed(null, null, '🪨💥 Een rotsblok van een reus is in de lucht kapotgeschoten');
+}
+// damage a rock; it breaks when it has taken enough
+function pdHitRock(R, dmg) {
+  if (!ROCKS.includes(R)) return false; if (R.hp === undefined) R.hp = 90 * (R.k || 1);
+  R.hp -= dmg; spawnP(R.p.clone(), { add: true, color: 0xffe0a0, size: .5, grow: 0, life: .06 });
+  if (R.hp <= 0) { pdShatterRock(R); return true; } return false;
+}
+// a rocket, shell or missile blows up in the air, away from its target
+function pdKillProj(pr) {
+  if (!projectiles.includes(pr) || pr.dead) return; pr.dead = true;
+  const p = pr.pos.clone(); detonate(pr, p, null);
+  PD.kills++; if (noteOnce('projDown', 5)) addFeed(null, null, pr.type === 'missile' ? '🚀💥 Een inkomende raket is neergeschoten' : pr.type === 'bomb' ? '💣💥 Een vallende bom is neergeschoten' : '💥 Een inkomend projectiel is in de lucht kapotgeschoten');
+}
+// what is flying in right now: rocks from giants and enemy rockets, shells, missiles and bombs
+function pdScan() {
+  const L = [];
+  for (const R of ROCKS) L.push({ rock: R, p: R.p, v: R.v, team: R.z ? R.z.team : -1, r: 1.6 * (R.k || 1) });
+  for (const pr of projectiles) { if (!PD_PR[pr.type] || pr.dead || pr.age < .25) continue; L.push({ pr, p: pr.pos, v: pr.vel, team: pr.team, r: pr.type === 'bomb' ? 2.2 : 1.6 }); }
+  PD.threats = L;
+}
+const pdAlive = t => t.rock ? ROCKS.includes(t.rock) : projectiles.includes(t.pr) && !t.pr.dead;
+// the nearest threat a gun can reach: it must be in range and coming down or coming closer
+function pdPick(pos, team, rng) {
+  let best = null, bs = 1e9;
+  for (const t of PD.threats) {
+    if (t.team === team || !pdAlive(t)) continue; const dx = t.p.x - pos.x, dy = t.p.y - pos.y, dz = t.p.z - pos.z, d = Math.hypot(dx, dy, dz); if (d > rng || d < 6) continue;
+    const closing = -(dx * t.v.x + dy * t.v.y + dz * t.v.z) / (d || 1); if (closing < -5 && t.v.y > 0) continue;
+    const s = d * (t.rock ? .7 : 1); if (s < bs) { bs = s; best = t; }
+  }
+  return best;
+}
+// one burst at a threat: tracers, flash, sound, and a chance to hit
+function pdFire(from, t, o) {
+  const d = from.distanceTo(t.p), lead = t.p.clone().addScaledVector(t.v, d / 900);
+  tracer(from, lead.clone().add(new V3(rnd(-2, 2), rnd(-2, 2), rnd(-2, 2))), o.col || 0xffc26b, 950, 7); spawnP(from, { add: true, color: 0xffd27a, size: o.flash || .8, grow: 0, life: .05 });
+  if (o.snd && (PD.sndT -= .1) <= 0) { PD.sndT = .25; Snd.shot(from, o.snd); }
+  const q = clamp(1.2 - d / o.rng, .25, 1);
+  if (t.rock) { if (Math.random() < q * .85) pdHitRock(t.rock, o.dmg); }
+  else if (Math.random() < o.pk * q * (t.pr.type === 'missile' ? .7 : 1)) pdKillProj(t.pr);
+  return lead;
+}
+// ---- the fort towers ----
+const _updFortPD = updateFort;
+updateFort = function (dt) {
+  const eng = [];
+  if (FORT.built && PD.threats.length) for (let i = 0; i < FORT.towers.length; i++) {
+    const T = FORT.towers[i]; if (CTL.on && CTL.kind === 'mg' && typeof MGC !== 'undefined' && MGC.kind === 'tower' && MGC.i === i) continue;
+    const t = pdPick(new V3(T.x, T.y + 1, T.z), ISL.team, 340); if (t) { eng.push([i, T, t]); T.cd = Math.max(T.cd, .15); T.tgt = null; T.thinkT = .3; }
+  }
+  _updFortPD(dt);
+  for (const [i, T, t] of eng) {
+    const want = Math.atan2(t.p.x - T.x, t.p.z - T.z); T.yaw += clamp(angDiff(T.yaw, want), -5 * dt, 5 * dt); T.sweep = T.yaw; T.sp = Math.atan2(t.p.y - T.y, Math.hypot(t.p.x - T.x, t.p.z - T.z));
+    T.pdCd = (T.pdCd || 0) - dt; if (T.pdCd <= 0 && Math.abs(angDiff(T.yaw, want)) < .2) { T.pdCd = .1; pdFire(new V3(T.x + Math.sin(T.yaw) * 3, T.y + 1.15, T.z + Math.cos(T.yaw) * 3), t, { rng: 340, dmg: 26, pk: .16, snd: 'hmg', col: 0xffd27a }); }
+    _eF.set(0, T.yaw, 0, 'YXZ'); _m4F.compose(_vF.set(T.x, T.y, T.z), _qF.setFromEuler(_eF), _sF.set(1, 1, 1)); FORT.heads.setMatrixAt(i, _m4F);
+    _eF.set(-T.sp, T.sweep, 0, 'YXZ'); _m4F.compose(_vF.set(T.x + Math.sin(T.sweep) * 1.4, T.y + 1.6, T.z + Math.cos(T.sweep) * 1.4), _qF.setFromEuler(_eF), _sF.set(1, 1, 1)); FORT.beams.setMatrixAt(i, _m4F);
+  }
+  if (eng.length) { FORT.heads.instanceMatrix.needsUpdate = true; FORT.beams.instanceMatrix.needsUpdate = true; }
+};
+// ---- MG posts ----
+const _bunkerPD = Struct.prototype.updateBunker;
+Struct.prototype.updateBunker = function (dt) {
+  if (this.variant === 'mgnest' && this.gun && PD.threats.length && !(CTL.on && CTL.kind === 'mg' && CTL.obj === this)) {
+    const eye = this.gun.getWorldPosition(new V3()).add(new V3(0, .2, 0)), t = pdPick(eye, this.team, 270);
+    if (t) {
+      const want = Math.atan2(t.p.x - eye.x, t.p.z - eye.z) - (this.yaw || 0); this.gun.rotation.y += clamp(angDiff(this.gun.rotation.y, want), -4 * dt, 4 * dt);
+      this.pdCd = (this.pdCd || 0) - dt; if (this.pdCd <= 0 && Math.abs(angDiff(this.gun.rotation.y, want)) < .2) { this.pdCd = .09; muzzle(this.gun.localToWorld(new V3(0, .02, 1.6)), .5); pdFire(this.gun.localToWorld(new V3(0, .02, 1.6)), t, { rng: 270, dmg: 22, pk: .1, snd: 'mg' }); }
+      return;
+    }
+  }
+  return _bunkerPD.call(this, dt);
+};
+// ---- island turrets, anti-air tanks: a pass a few times a second ----
+function updatePointDefence(dt) {
+  PD.scanT -= dt; if (PD.scanT <= 0) { PD.scanT = .1; pdScan(); }
+  if (!PD.threats.length) return;
+  if (typeof ISL !== 'undefined' && ISL.tur) for (const T of ISL.tur) {
+    T.pdCd = (T.pdCd || 0) - dt; if (T.pdCd > 0) continue; const from = new V3(T.x, T.y, T.z), t = pdPick(from, ISL.team, T.r + 80); if (!t) { T.pdCd = .2; continue; }
+    T.pdCd = .12; T.cd = Math.max(T.cd, .2); pdFire(from, t, { rng: T.r + 80, dmg: 18, pk: .1, snd: 'hmg' });
+  }
+  for (const u of units) {
+    if (!u.alive || u.type !== 'tank' || u.variant !== 'aa') continue;
+    u.pdCd = (u.pdCd || 0) - dt; if (u.pdCd > 0) continue; const from = u.center().clone().add(new V3(0, 1.6, 0)), t = pdPick(from, u.team, 850); if (!t) { u.pdCd = .25; continue; }
+    u.pdCd = .1; pdFire(from, t, { rng: 850, dmg: 40, pk: .22, snd: 'cannon30', flash: 1.2 });
+  }
+}
+const _updateWavesPD = updateWaves;
+updateWaves = function (dt) { _updateWavesPD(dt); updatePointDefence(dt); };
+// ---- your own bullets (and everyone else's) can hit a rock or a rocket that crosses their path ----
+const _fireBulletPD = fireBullet;
+fireBullet = function (shooter, origin, dir, o) {
+  const r = _fireBulletPD(shooter, origin, dir, o);
+  if (!PD.threats.length || !r) return r;
+  const team = shooter ? shooter.team : undefined, end = r.point || origin.clone().addScaledVector(dir, o.range || 800), seg = end.clone().sub(origin), L = seg.length(); if (L < 1) return r; seg.divideScalar(L);
+  for (const t of PD.threats) {
+    if (t.team === team || !pdAlive(t)) continue; const w = t.p.clone().sub(origin), k = w.dot(seg); if (k < 0 || k > L) continue;
+    if (w.addScaledVector(seg, -k).length() > t.r + (o.spread || 0) * k) continue;
+    if (t.rock) pdHitRock(t.rock, o.dmg || 20); else if (Math.random() < .35) pdKillProj(t.pr);
+    break;
+  }
+  return r;
+};
+// ---- in the MG view you see what is flying at you ----
+const _mgHudPD = CTL.ext.mg.hud;
+CTL.ext.mg.hud = function (dt, pr, W, H) {
+  _mgHudPD(dt, pr, W, H);
+  const e = mgEye();
+  for (const t of PD.threats) {
+    if (!pdAlive(t) || t.team === CMD.team) continue; const d = t.p.distanceTo(e); if (d > 600) continue; const q = pr(t.p); if (!q || q[0] < 0 || q[1] < 0 || q[0] > W || q[1] > H) continue;
+    const s = 9; oc.strokeStyle = '#ff9a3a'; oc.lineWidth = 2; oc.beginPath(); oc.moveTo(q[0], q[1] - s); oc.lineTo(q[0] + s, q[1]); oc.lineTo(q[0], q[1] + s); oc.lineTo(q[0] - s, q[1]); oc.closePath(); oc.stroke();
+    oc.font = '700 11px IBM Plex Mono, monospace'; oc.textAlign = 'center'; oc.fillStyle = '#ff9a3a'; oc.fillText(`${t.rock ? 'ROTSBLOK' : t.pr.type === 'missile' ? 'RAKET' : t.pr.type === 'bomb' ? 'BOM' : 'GRANAAT'} ${Math.round(d)} m`, q[0], q[1] - s - 5);
+  }
+};
+// ================= SEVERAL ROCKET LAUNCHERS AT ONCE: A TRANSPORT PLANE DROPS THEM ON PARACHUTES =================
+const MLDROP = [];
+Object.assign(COST, { mlrsx4: 1700, mlrsx8: 3300 });
+Object.assign(KINDS, { mlrsx4: { label: '✈ 4 raketwerpers', sub: 'parachutedrop' }, mlrsx8: { label: '✈ 8 raketwerpers', sub: 'parachutedrop' } });
+Object.assign(UNAME, { mlrsx4: ['raketwerperdrop', 'raketwerperdrops'], mlrsx8: ['raketwerperdrop', 'raketwerperdrops'] });
+if (typeof OILC !== 'undefined') Object.assign(OILC, { mlrsx4: 10, mlrsx8: 18 });
+function mlrsAirdrop(team, p, n) {
+  const b = BASES[team], dir = new V3(p.x - b.x, 0, p.z - b.z); if (dir.lengthSq() < 100) dir.set(0, 0, team ? 1 : -1); dir.normalize();
+  const g = buildCargoPlane(team); g.scale.setScalar(1.3); const alt = Math.max(getH(p.x, p.z), WATER, 40) + 200;
+  g.position.copy(p).addScaledVector(dir, -1500); g.position.y = alt; g.rotation.y = Math.atan2(dir.x, dir.z);
+  MLDROP.push({ g, dir, vel: dir.clone().multiplyScalar(95), p: p.clone(), n, left: n, nextT: 0, team });
+  markers.push({ p: new V3(p.x, Math.max(getH(p.x, p.z), WATER), p.z), t: 0, col: '#6fb2dc' });
+  Snd.burst(p, { f: 150, type: 'lowpass', dur: 3, vol: .6, thump: .3, tf: 40, brown: true, rng: 1800 });
+  addFeed(null, null, `✈ Transportvliegtuig met ${n} raketwerpers onderweg · ze komen aan parachutes naar beneden`);
+}
+function updateMlDrop(dt) {
+  for (let i = MLDROP.length - 1; i >= 0; i--) {
+    const D = MLDROP[i]; D.g.position.addScaledVector(D.vel, dt); D.g.rotation.z = Math.sin(SIMT * .7) * .02;
+    const rel = D.g.position.clone().sub(D.p).dot(D.dir);
+    if (D.left > 0 && rel > -(D.n - 1) * 16) {
+      D.nextT -= dt;
+      if (D.nextT <= 0) {
+        D.nextT = .34; D.left--; const pp = D.g.position; let x = pp.x, z = pp.z;
+        if (getH(x, z) < WATER + .5) { x = D.p.x + rnd(-12, 12); z = D.p.z + rnd(-12, 12); }
+        const t = new Truck(D.team, x, z, Math.atan2(D.dir.x, D.dir.z) + rnd(-.3, .3), 'mlrs'); t.driver = 'ai'; t.pos.y = pp.y - 7; t.drop = true;
+        t.chutes = [-5, 0, 5].map((cx, k) => { const c = new THREE.Mesh(CHUTE_GEO, CHUTE_MAT); c.position.set(cx, 15 + (k === 1 ? 2 : 0), 0); c.castShadow = true; t.group.add(c); return c; });
+        spawnP(pp.clone().add(new V3(0, -4, 0)), { tex: smokeTex, color: 0xd8d4c8, op: .5, size: 3, grow: 2, life: 1.5, vel: D.vel.clone().multiplyScalar(-.1), drag: 1 });
+        if (D.left === 0) addFeed(null, null, `🪂 ${D.n} raketwerpers gedropt`);
+      }
+    }
+    if (D.left === 0 && rel > 1500) { scene.remove(D.g); MLDROP.splice(i, 1); }
+  }
+}
+const _updateWavesML = updateWaves;
+updateWaves = function (dt) { _updateWavesML(dt); if (MLDROP.length) updateMlDrop(dt); };
+{
+  const ref = document.querySelector('[data-tool="mlrs"]');
+  if (ref) for (const kind of ['mlrsx8', 'mlrsx4']) { const b = document.createElement('button'); b.className = 'tb'; b.dataset.tool = kind; b.innerHTML = `${KINDS[kind].label}<small>${KINDS[kind].sub}</small>`; ref.after(b); b.onclick = () => { setTool(tool && tool.kind === kind ? null : { kind, team: spawnSide }); b.blur(); if (tool) toggleTools(false); }; }
+}
+const _placeAtML = placeAt;
+placeAt = function (p) {
+  if (!tool || (tool.kind !== 'mlrsx4' && tool.kind !== 'mlrsx8')) return _placeAtML(p);
+  if (getH(p.x, p.z) < WATER + .5) { flashTip('Tik op land: de raketwerpers moeten op de grond landen'); return; }
+  if (!pay(tool.kind, tool.team)) return;
+  mlrsAirdrop(tool.team, p, tool.kind === 'mlrsx8' ? 8 : 4);
+  flashTip('Tik nog eens voor nog een vliegtuig · Esc of Wis = stoppen');   // the tool stays on, no need to open the menu again
 };
 
 </script>
