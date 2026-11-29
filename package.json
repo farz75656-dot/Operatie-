@@ -1,0 +1,93 @@
+{
+  "name": "lockin",
+  "productName": "LockIn",
+  "version": "2.0.0",
+  "description": "Aesthetic study mode: focus timer, website & app blocker, and a tiny AI study buddy.",
+  "main": "src/main/main.js",
+  "author": "LockIn",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "5.3.0",
+    "@fontsource/geist-mono": "5.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "png-to-ico": "3.0.2"
+  },
+  "build": {
+    "appId": "app.lockin.study",
+    "productName": "LockIn",
+    "copyright": "LockIn",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "scripts/restore-internet.bat",
+        "to": "restore-internet.bat"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/icon.ico",
+      "artifactName": "LockIn-${version}-${os}-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "LockIn",
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico",
+      "artifactName": "LockIn-Setup-${version}.${ext}",
+      "runAfterFinish": true
+    },
+    "mac": {
+      "target": "dmg",
+      "icon": "assets/icon.png"
+    },
+    "linux": {
+      "target": "AppImage",
+      "icon": "assets/icon.png"
+    },
+    "electronLanguages": [
+      "en-US",
+      "en-GB",
+      "nl"
+    ],
+    "portable": {
+      "artifactName": "LockIn-${version}-portable.exe"
+    },
+    "compression": "maximum"
+  }
+}

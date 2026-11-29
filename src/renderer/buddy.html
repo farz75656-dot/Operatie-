@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'">
+  <title>LockIn Assistant</title>
+  <link rel="stylesheet" href="shared/theme.css">
+  <link rel="stylesheet" href="shared/orb.css">
+  <link rel="stylesheet" href="buddy.css">
+</head>
+<body data-theme="midnight">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+      <symbol id="i-open" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M17 7 7 17M7 7l10 10"/></symbol>
+    </defs>
+  </svg>
+  <div class="stage">
+    <div class="msg hit" id="bubble"><div class="msg-head"><span id="msgName">Nova</span><time id="msgTime"></time></div><p id="bubbleText"></p></div>
+    <form class="chat hit" id="chat" autocomplete="off" hidden>
+      <input id="chatInput" maxlength="500" placeholder="Ask anything…" spellcheck="false">
+      <button type="submit" aria-label="Send"><svg><use href="#i-up"/></svg></button>
+    </form>
+    <div class="dock hit" id="buddy">
+      <div class="tools">
+        <button id="openMain" title="Open LockIn"><svg><use href="#i-open"/></svg></button>
+        <button id="hideBuddy" title="Hide"><svg><use href="#i-x"/></svg></button>
+      </div>
+      <div class="orb-host" id="bot"></div>
+      <div class="pill" id="pill"></div>
+    </div>
+  </div>
+  <script src="shared/orb.js"></script>
+  <script src="buddy.js"></script>
+</body>
+</html>

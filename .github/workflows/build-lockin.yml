@@ -1,0 +1,49 @@
+name: Build LockIn for Windows
+
+on:
+  push:
+    branches: [lockin]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer and portable app
+        run: npx electron-builder --win --publish never
+
+      - name: Read version
+        id: version
+        shell: bash
+        run: echo "v=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Publish download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: lockin-v${{ steps.version.outputs.v }}
+          name: LockIn ${{ steps.version.outputs.v }}
+          target_commitish: ${{ github.sha }}
+          make_latest: true
+          body: |
+            **Download one of these:**
+            - `LockIn-Setup-${{ steps.version.outputs.v }}.exe`: installs LockIn with a Start menu and desktop shortcut (recommended).
+            - `LockIn-${{ steps.version.outputs.v }}-portable.exe`: runs without installing.
+
+            Windows may show "Windows protected your PC" because the app isn't code-signed. Click **More info → Run anyway**.
+          files: |
+            dist/LockIn-Setup-*.exe
+            dist/LockIn-*-portable.exe
+            scripts/restore-internet.bat

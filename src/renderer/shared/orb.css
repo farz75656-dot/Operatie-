@@ -1,0 +1,95 @@
+.orb {
+  --s: 160px; --o1: #6f6bff; --o2: #b48cff; --o3: #36c8ff; --lx: 0; --ly: 0;
+  position: relative; width: var(--s); height: var(--s);
+}
+.orb > * { position: absolute; border-radius: 50%; }
+
+.orb-glow {
+  inset: -38%;
+  background: radial-gradient(circle, var(--o1) 0%, color-mix(in srgb, var(--o2) 40%, transparent) 30%, transparent 64%);
+  opacity: .32; filter: blur(calc(var(--s) * .1));
+  animation: orb-breathe 7s ease-in-out infinite;
+  transition: opacity .6s ease;
+}
+.orb-core {
+  inset: 0; overflow: hidden; isolation: isolate;
+  background: radial-gradient(circle at 50% 115%, color-mix(in srgb, var(--o1) 70%, #000), #0b0b12 72%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1), inset 0 calc(var(--s) * -.08) calc(var(--s) * .2) rgba(0, 0, 0, .5), 0 calc(var(--s) * .06) calc(var(--s) * .2) rgba(0, 0, 0, .35);
+  animation: orb-breathe-core 7s ease-in-out infinite;
+  transition: filter .6s ease;
+}
+.orb-core i { position: absolute; width: 72%; height: 72%; border-radius: 50%; filter: blur(calc(var(--s) * .1)); mix-blend-mode: screen; opacity: .9; }
+.orb-core .b1 { background: var(--o1); left: -14%; top: 18%; animation: orb-drift-1 11s ease-in-out infinite; }
+.orb-core .b2 { background: var(--o2); right: -18%; top: -14%; animation: orb-drift-2 13s ease-in-out infinite; opacity: .75; }
+.orb-core .b3 { background: var(--o3); left: 14%; bottom: -30%; animation: orb-drift-3 15s ease-in-out infinite; opacity: .8; }
+.orb-tint { inset: 0; position: absolute; border-radius: 50%; background: radial-gradient(circle at 50% 60%, #ff5a4f, #ff2d55 70%); mix-blend-mode: color; opacity: 0; transition: opacity .35s ease; }
+.orb-gloss { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 32% 22%, rgba(255, 255, 255, .42), rgba(255, 255, 255, 0) 28%), radial-gradient(circle at 50% 50%, transparent 52%, rgba(0, 0, 0, .32) 100%); pointer-events: none; }
+
+.orb-eyes {
+  position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: calc(var(--s) * .13);
+  transform: translate(calc(-50% + var(--lx) * var(--s)), calc(-50% + var(--ly) * var(--s)));
+  transition: transform .3s cubic-bezier(.2, .8, .2, 1);
+}
+.eye {
+  width: calc(var(--s) * .058); height: calc(var(--s) * .14); border-radius: 99px; background: #fff;
+  box-shadow: 0 0 calc(var(--s) * .05) rgba(255, 255, 255, .75);
+  transition: height .2s ease, width .2s ease, transform .2s ease, border-radius .2s ease, opacity .2s ease, background .2s ease;
+}
+.orb.blink .eye { transform: scaleY(.08) !important; }
+
+.orb[data-mood="focused"] .eye { height: calc(var(--s) * .085); }
+.orb[data-mood="sleepy"] .eye { height: calc(var(--s) * .02); opacity: .7; }
+.orb[data-mood="sleepy"] .orb-core, .orb[data-mood="sleepy"] .orb-glow { filter: saturate(.7) brightness(.85); }
+.orb[data-mood="happy"] .eye {
+  width: calc(var(--s) * .1); height: calc(var(--s) * .055); background: transparent; box-shadow: none;
+  border: calc(var(--s) * .024) solid #fff; border-bottom: 0; border-radius: calc(var(--s) * .1) calc(var(--s) * .1) 0 0;
+  filter: drop-shadow(0 0 calc(var(--s) * .03) rgba(255, 255, 255, .8));
+}
+.orb[data-mood="happy"] .orb-glow { opacity: .5; }
+.orb[data-mood="alert"] .orb-tint { opacity: .75; }
+.orb[data-mood="alert"] .eye { height: calc(var(--s) * .16); }
+.orb[data-mood="alert"] .orb-glow { background: radial-gradient(circle, #ff4d4f 0%, transparent 62%); opacity: .4; }
+.orb[data-mood="sad"] .eye { height: calc(var(--s) * .09); }
+.orb[data-mood="sad"] .eye:first-child { transform: rotate(-24deg) translateY(calc(var(--s) * .02)); }
+.orb[data-mood="sad"] .eye:last-child { transform: rotate(24deg) translateY(calc(var(--s) * .02)); }
+.orb[data-mood="sad"] .orb-core { filter: saturate(.5) brightness(.8); }
+.orb[data-mood="thinking"] .orb-eyes { transform: translate(calc(-50% + .05 * var(--s)), calc(-50% - .07 * var(--s))); }
+.orb[data-mood="thinking"] .eye { height: calc(var(--s) * .1); }
+.orb[data-mood="thinking"] .orb-core i { animation-duration: 3s, 3s; }
+
+/* speaking + reactions */
+.orb.speaking .orb-core { animation: orb-speak .9s ease-in-out infinite; }
+.orb.speaking .orb-glow { opacity: .5; }
+.orb.r-flare .orb-core { animation: orb-flare .9s cubic-bezier(.2, .9, .3, 1.3); }
+.orb.r-flare .orb-wave { animation: orb-wave 1.1s ease-out; }
+.orb.r-pulse .orb-core { animation: orb-pulse .7s ease-in-out; }
+.orb.r-swirl .orb-core i { animation-duration: 1.6s; }
+.orb.r-shake { animation: orb-shake .5s ease-in-out; }
+.orb-wave { inset: 0; border: 1px solid var(--o2); opacity: 0; pointer-events: none; }
+
+/* unlockable effects */
+.orb-fx { display: none; pointer-events: none; }
+.orb[data-effect="ring"] .orb-fx-ring { display: block; inset: 38% -26%; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .28); border-top-color: rgba(255, 255, 255, .08); transform: rotate(-14deg); box-shadow: 0 0 14px color-mix(in srgb, var(--o2) 35%, transparent); }
+.orb[data-effect="orbit"] .orb-fx-orbit { display: block; inset: -16%; animation: orb-spin 7s linear infinite; }
+.orb[data-effect="orbit"] .orb-fx-orbit span { position: absolute; top: 0; left: 50%; width: calc(var(--s) * .05); height: calc(var(--s) * .05); margin-left: calc(var(--s) * -.025); border-radius: 50%; background: #fff; box-shadow: 0 0 10px var(--o3), 0 0 20px var(--o2); }
+.orb[data-effect="halo"] .orb-fx-halo { display: block; inset: -10%; box-shadow: 0 0 0 1px rgba(255, 255, 255, .12), inset 0 0 calc(var(--s) * .1) color-mix(in srgb, var(--o2) 30%, transparent), 0 0 calc(var(--s) * .14) color-mix(in srgb, var(--o2) 40%, transparent); animation: orb-breathe 4s ease-in-out infinite; }
+.orb[data-effect="prism"] .orb-fx-prism { display: block; inset: -5%; background: conic-gradient(from 0deg, #ff6b6b, #feca57, #48dbfb, #a29bfe, #ff9ff3, #ff6b6b); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1px)); opacity: .85; animation: orb-spin 9s linear infinite; }
+
+@keyframes orb-breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+@keyframes orb-breathe-core { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.018); } }
+@keyframes orb-drift-1 { 0%, 100% { transform: translate(0, 0) scale(1); } 33% { transform: translate(22%, -14%) scale(1.1); } 66% { transform: translate(8%, 16%) scale(.92); } }
+@keyframes orb-drift-2 { 0%, 100% { transform: translate(0, 0) scale(1); } 40% { transform: translate(-24%, 18%) scale(.9); } 75% { transform: translate(-6%, 30%) scale(1.08); } }
+@keyframes orb-drift-3 { 0%, 100% { transform: translate(0, 0) scale(1); } 30% { transform: translate(18%, -20%) scale(1.12); } 70% { transform: translate(-16%, -8%) scale(.95); } }
+@keyframes orb-speak { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+@keyframes orb-flare { 0% { transform: scale(1); filter: brightness(1); } 35% { transform: scale(1.09); filter: brightness(1.35); } 100% { transform: scale(1); filter: brightness(1); } }
+@keyframes orb-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.045); } }
+@keyframes orb-wave { 0% { transform: scale(1); opacity: .8; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes orb-shake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-5%); } 40% { transform: translateX(4%); } 60% { transform: translateX(-3%); } 80% { transform: translateX(2%); } }
+@keyframes orb-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .orb *, .orb { animation: none !important; }
+}
+
+@property --s { syntax: '<length>'; inherits: true; initial-value: 160px; }
+#mainOrb .orb, #bigOrb .orb { transition: --s .6s cubic-bezier(.2, .8, .2, 1); }

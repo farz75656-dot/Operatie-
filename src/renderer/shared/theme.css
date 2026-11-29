@@ -1,0 +1,64 @@
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../fonts/inter-latin-opsz-normal.woff2') format('woff2-variations');
+}
+@font-face { font-family: 'Geist Mono'; font-weight: 400; font-display: swap; src: url('../fonts/geist-mono-latin-400-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Geist Mono'; font-weight: 500; font-display: swap; src: url('../fonts/geist-mono-latin-500-normal.woff2') format('woff2'); }
+
+:root, [data-theme="midnight"] {
+  --bg: #08090a;
+  --bg-panel: #0f1011;
+  --bg-raised: #151618;
+  --bg-hover: rgba(255, 255, 255, 0.045);
+  --bg-active: rgba(255, 255, 255, 0.07);
+  --border: rgba(255, 255, 255, 0.06);
+  --border-strong: rgba(255, 255, 255, 0.1);
+  --text: #f7f8f8;
+  --text-2: #d0d6e0;
+  --muted: #8a8f98;
+  --faint: #62666d;
+  --accent: #7c7bff;
+  --accent-soft: rgba(124, 123, 255, 0.14);
+  --glow: rgba(110, 100, 255, 0.16);
+  --btn-bg: #f7f8f8;
+  --btn-text: #08090a;
+  --good: #4cb782;
+  --warn: #f2c94c;
+  --danger: #eb5757;
+  --input: rgba(255, 255, 255, 0.03);
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), 0 16px 40px rgba(0, 0, 0, 0.45);
+  --card-glass: rgba(18, 19, 21, 0.82);
+  color-scheme: dark;
+}
+[data-theme="graphite"] {
+  --bg: #0a0a0a; --bg-panel: #111111; --bg-raised: #181818;
+  --accent: #e8e8e8; --accent-soft: rgba(255, 255, 255, 0.08); --glow: rgba(255, 255, 255, 0.06);
+}
+[data-theme="ember"] {
+  --bg: #0b0908; --bg-panel: #12100e; --bg-raised: #191614;
+  --accent: #ff8a4c; --accent-soft: rgba(255, 138, 76, 0.13); --glow: rgba(255, 110, 50, 0.13);
+}
+[data-theme="glacier"] {
+  --bg: #07090b; --bg-panel: #0d1013; --bg-raised: #13171b;
+  --accent: #5cc8ff; --accent-soft: rgba(92, 200, 255, 0.13); --glow: rgba(60, 170, 255, 0.13);
+}
+[data-theme="rose"] {
+  --bg: #0b0809; --bg-panel: #120e10; --bg-raised: #191416;
+  --accent: #f47fb4; --accent-soft: rgba(244, 127, 180, 0.13); --glow: rgba(240, 100, 170, 0.12);
+}
+[data-theme="paper"] {
+  --bg: #f4f4f2; --bg-panel: #fcfcfb; --bg-raised: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.04); --bg-active: rgba(0, 0, 0, 0.06);
+  --border: rgba(0, 0, 0, 0.07); --border-strong: rgba(0, 0, 0, 0.12);
+  --text: #18181b; --text-2: #3a3a40; --muted: #6b6f76; --faint: #9a9ea5;
+  --accent: #5e6ad2; --accent-soft: rgba(94, 106, 210, 0.1); --glow: rgba(94, 106, 210, 0.08);
+  --btn-bg: #18181b; --btn-text: #fcfcfb;
+  --good: #2e9d68; --warn: #b88a00; --danger: #d64545;
+  --input: rgba(0, 0, 0, 0.025);
+  --shadow: 0 0 0 1px rgba(0, 0, 0, 0.04), 0 16px 40px rgba(0, 0, 0, 0.1);
+  --card-glass: rgba(252, 252, 251, 0.9);
+  color-scheme: light;
+}

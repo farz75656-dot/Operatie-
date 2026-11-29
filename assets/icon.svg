@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#17171d"/><stop offset="1" stop-color="#08080b"/></linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#7c7bff" stop-opacity=".55"/><stop offset="1" stop-color="#7c7bff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="orb" cx="0.38" cy="0.3" r="0.85"><stop offset="0" stop-color="#e9e4ff"/><stop offset="0.28" stop-color="#a78bff"/><stop offset="0.62" stop-color="#5b5cf0"/><stop offset="1" stop-color="#1d2a8a"/></radialGradient>
+    <radialGradient id="orb2" cx="0.6" cy="0.85" r="0.55"><stop offset="0" stop-color="#36c8ff" stop-opacity=".95"/><stop offset="1" stop-color="#36c8ff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="shade" cx="0.5" cy="0.5" r="0.5"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".35"/></radialGradient>
+  </defs>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="url(#bg)"/>
+  <rect x="8.75" y="8.75" width="238.5" height="238.5" rx="55.25" fill="none" stroke="#ffffff" stroke-opacity=".09" stroke-width="1.5"/>
+  <circle cx="128" cy="128" r="96" fill="url(#glow)"/>
+  <circle cx="128" cy="128" r="62" fill="url(#orb)"/>
+  <circle cx="128" cy="128" r="62" fill="url(#orb2)"/>
+  <circle cx="128" cy="128" r="62" fill="url(#shade)"/>
+  <circle cx="128" cy="128" r="61.5" fill="none" stroke="#fff" stroke-opacity=".18"/>
+  <rect x="109" y="114" width="9" height="24" rx="4.5" fill="#fff"/>
+  <rect x="138" y="114" width="9" height="24" rx="4.5" fill="#fff"/>
+</svg>
