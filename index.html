@@ -15194,4 +15194,418 @@ placeAt = function (p) {
   flashTip('Tik nog eens voor nog een vliegtuig · Esc of Wis = stoppen');   // the tool stays on, no need to open the menu again
 };
 
+
+// ================= VIRTUAL REALITY · META QUEST 3 (WebXR) =================
+// 🥽 in the game starts VR in the Quest browser.
+// · Command: the battlefield lies before you like a big table model. The right controller has a laser: point and pull the trigger
+//   to pick units, order them to move or attack, or place reinforcements. A tablet on your left wrist holds the menu.
+//   Left stick moves over the map, right stick turns (left/right) and zooms (up/down).
+// · Control a unit: as a soldier you aim with your hand and shoot with the trigger; in a tank you sit on the turret and aim
+//   the gun with your hand; jets, helicopters and drones fly with the left stick. Y always brings you back to command.
+const VR = {
+  ok: false, on: false, sess: null, rig: new THREE.Group(), cam: new THREE.PerspectiveCamera(75, 1, .05, 3000),
+  k: 160, yaw: 0, headY: 1.5, mode: '', hand: { left: null, right: null }, grip: { left: null, right: null },
+  pad: { L: {}, R: {} }, old: { L: {}, R: {} }, hit: null, hov: null, ui: null, page: 'main', tp: 0, br: 'all',
+  feed: [], toastT: 0, snapReady: true, lastTrig: 0, lastU: null, held: new Set(), ax: { x: 0, y: 0 }, solHidden: null, shadow: true
+};
+VR.rig.add(VR.cam); VR.rig.visible = false; scene.add(VR.rig);
+const VRK = { dz: v => Math.abs(v) < .15 ? 0 : (v - Math.sign(v) * .15) / .85 };
+// ---------- the controllers: a laser, a small body, a rifle on the right hand when you are a soldier ----------
+function vrBuildHands() {
+  const mkLaser = col => { const g = new THREE.BufferGeometry().setFromPoints([new V3(0, 0, 0), new V3(0, 0, -1)]); const l = new THREE.Line(g, new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: .85 })); l.scale.z = 2; l.frustumCulled = false; return l; };
+  for (let i = 0; i < 2; i++) {
+    const c = renderer.xr.getController(i), g = renderer.xr.getControllerGrip(i); VR.rig.add(c); VR.rig.add(g);
+    const body = new THREE.Mesh(new THREE.BoxGeometry(.035, .035, .11), new THREE.MeshLambertMaterial({ color: 0x2a2d30 })); body.position.z = .02; g.add(body);
+    c.userData.laser = mkLaser(0x7fd0ff); c.add(c.userData.laser);
+    c.addEventListener('connected', e => { const h = e.data && e.data.handedness; if (h === 'left' || h === 'right') { VR.hand[h] = c; VR.grip[h] = g; c.userData.src = e.data; c.userData.hand = h; g.userData.hand = h; vrAttach(); } });
+    c.addEventListener('disconnected', () => { const h = c.userData.hand; if (h && VR.hand[h] === c) { VR.hand[h] = null; VR.grip[h] = null; } });
+  }
+  // the cursor on the ground and the selection rings (in world units)
+  VR.cursor = new THREE.Mesh(new THREE.RingGeometry(.7, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: .9, depthTest: false }));
+  VR.cursor.renderOrder = 10; VR.cursor.visible = false; scene.add(VR.cursor);
+  VR.rings = []; const rg = new THREE.RingGeometry(.8, 1, 24).rotateX(-Math.PI / 2);
+  for (let i = 0; i < 80; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0x9cff7a, transparent: true, opacity: .9, depthTest: false })); m.renderOrder = 9; m.visible = false; scene.add(m); VR.rings.push(m); }
+  // the rifle you hold as a soldier
+  const rifle = new THREE.Group(), K = mdlKit(rifle);
+  K.box(.045, .07, .42, 0x2a2b2c, 0, 0, -.12); K.box(.03, .03, .32, 0x1a1a1a, 0, .015, -.45); K.box(.04, .11, .05, 0x2a2b2c, 0, -.07, -.05); K.box(.045, .06, .18, 0x3a3326, 0, -.02, .14); K.box(.03, .05, .12, 0x1a1a1a, 0, .06, -.14);
+  rifle.visible = false; VR.rifle = rifle;
+  // the wrist tablet and the message strip in front of your eyes
+  const pc = document.createElement('canvas'); pc.width = 600; pc.height = 800; VR.ui = { c: pc, x: pc.getContext('2d'), tex: new THREE.CanvasTexture(pc), btn: [], hov: -1, sig: '' };
+  VR.ui.tex.anisotropy = 4;
+  VR.panel = new THREE.Mesh(new THREE.PlaneGeometry(.21, .28), new THREE.MeshBasicMaterial({ map: VR.ui.tex, transparent: true, depthTest: true, side: THREE.DoubleSide }));
+  VR.panel.renderOrder = 12; VR.rig.add(VR.panel);
+  const tc = document.createElement('canvas'); tc.width = 1024; tc.height = 224; VR.toast = { c: tc, x: tc.getContext('2d'), tex: new THREE.CanvasTexture(tc), sig: '' };
+  VR.toastMesh = new THREE.Mesh(new THREE.PlaneGeometry(.78, .17), new THREE.MeshBasicMaterial({ map: VR.toast.tex, transparent: true, depthTest: false }));
+  VR.toastMesh.position.set(0, -.3, -1.05); VR.toastMesh.rotation.x = -.25; VR.toastMesh.renderOrder = 20; VR.cam.add(VR.toastMesh);
+}
+function vrAttach() {
+  if (VR.grip.right && VR.rifle.parent !== VR.grip.right) { VR.grip.right.add(VR.rifle); VR.rifle.rotation.x = -.5; VR.rifle.position.set(0, -.02, .02); }
+}
+// ---------- buttons and sticks ----------
+function vrReadPads() {
+  const S = VR.sess; if (!S) return;
+  VR.old.L = VR.pad.L; VR.old.R = VR.pad.R; const P = { L: {}, R: {} };
+  for (const src of S.inputSources) {
+    const gp = src.gamepad; if (!gp || (src.handedness !== 'left' && src.handedness !== 'right')) continue;
+    const b = i => gp.buttons[i] ? gp.buttons[i].value || (gp.buttons[i].pressed ? 1 : 0) : 0;
+    P[src.handedness === 'left' ? 'L' : 'R'] = { trig: b(0), grip: b(1), stick: b(3) > .5, a: b(4) > .5, b: b(5) > .5, x: VRK.dz(gp.axes[2] || 0), y: VRK.dz(gp.axes[3] || 0) };
+  }
+  VR.pad = P;
+}
+const vrPress = (h, k) => { const n = VR.pad[h][k], o = VR.old[h][k]; return k === 'trig' || k === 'grip' ? n > .6 && !(o > .6) : !!n && !o; };
+// the ray of a controller, in the world
+function vrRay(h) {
+  const c = VR.hand[h]; if (!c) return null;
+  const o = c.getWorldPosition(new V3()), q = c.getWorldQuaternion(new THREE.Quaternion());
+  return { o, d: new V3(0, 0, -1).applyQuaternion(q).normalize() };
+}
+// ---------- where you are: the rig is moved, turned and scaled for each kind of view ----------
+const vrHeading = c => { const d = new V3(0, 0, -1).applyQuaternion(c.quaternion); return Math.atan2(-d.x, -d.z); };
+function vrPlace(c) {
+  const R = VR.rig;
+  if (state === 'play' && !CTL.on && !INT.on && !STN.view) {
+    // command: the map is a table model in front of you
+    VR.mode = 'cmd'; const k = VR.k, gH = Math.max(getH(cam.x, cam.z), WATER);
+    R.scale.setScalar(k); R.rotation.set(0, VR.yaw, 0);
+    R.position.set(cam.x, gH - (VR.headY - .62) * k, cam.z).add(new V3(-Math.sin(VR.yaw), 0, -Math.cos(VR.yaw)).multiplyScalar(-.55 * k));
+  } else {
+    R.scale.setScalar(1); let p, yaw;
+    const u = PZ.unit, was = VR.mode;
+    if (INT.on) { VR.mode = 'int'; if (was !== 'int') VR.yaw = INT.yaw + Math.PI; p = INT.pos.clone(); yaw = VR.yaw; }
+    else if (state === 'possess' && u && u.alive && !u.removed && u.type === 'soldier') { VR.mode = 'sol'; if (was !== 'sol') VR.yaw = PZ.yaw + Math.PI; p = u.pos.clone().add(new V3(0, 1.62, 0)); yaw = VR.yaw; }
+    else if (state === 'possess' && u && u.alive && !u.removed && u.type === 'tank') { VR.mode = 'tank'; if (was !== 'tank') VR.yaw = PZ.yaw + Math.PI; p = u.center().clone().add(new V3(0, 2.5, 0)); yaw = VR.yaw; }
+    else { VR.mode = state === 'possess' ? 'veh' : CTL.on ? 'ctl' : 'view'; if (c.parent) { p = c.getWorldPosition(new V3()); } else { c.updateMatrixWorld(); p = c.position.clone(); } yaw = vrHeading(c); }
+    R.position.set(p.x, p.y - VR.headY, p.z); R.rotation.set(0, yaw, 0);
+  }
+  VR.cam.near = VR.mode === 'cmd' ? .02 : .05; VR.cam.far = VR.mode === 'cmd' ? Math.round(14000 / VR.k) : 4000;
+  R.updateMatrixWorld(true);
+}
+// three.js works out one shared view for both eyes to skip things outside it; with a shrunken table model
+// that shared view ends up hundreds of metres in front of you, so it is rebuilt here around your eyes
+const _vrGetCam = renderer.xr.getCamera;
+renderer.xr.getCamera = function (c) {
+  const cv = _vrGetCam.call(this, c);
+  if (VR.on && cv.cameras && cv.cameras.length === 2 && Math.abs(VR.rig.scale.x - 1) > 1e-3) {
+    const L = cv.cameras[0], R = cv.cameras[1], mid = new V3().setFromMatrixPosition(L.matrixWorld).add(new V3().setFromMatrixPosition(R.matrixWorld)).multiplyScalar(.5);
+    cv.matrixWorld.copy(L.matrixWorld).setPosition(mid); cv.matrixWorldInverse.copy(cv.matrixWorld).invert();
+    const n = c.near, f = c.far; cv.projectionMatrix.makePerspective(-n * 2.2, n * 2.2, n * 1.9, -n * 1.9, n, f);
+    if (cv.projectionMatrixInverse) cv.projectionMatrixInverse.copy(cv.projectionMatrix).invert();
+  }
+  return cv;
+};
+// the whole game keeps calling renderer.render(scene, camera): in VR that picture goes to the headset instead
+const _vrRender = renderer.render.bind(renderer);
+renderer.render = function (sc, c) {
+  if (!VR.on || !renderer.xr.isPresenting) return _vrRender(sc, c);
+  if (renderer.getRenderTarget()) return;   // small extra pictures (bodycam screens, scopes, follow cams) are left out in VR
+  if (sc !== scene && !(INT.scene && sc === INT.scene) && !(STN.scene && sc === STN.scene) && !(typeof SINT !== 'undefined' && SINT.scene && sc === SINT.scene)) return;   // extra passes (gun in view, scopes) are not drawn in VR
+  if (VR.rendered) return; VR.rendered = true;
+  if (VR.rig.parent !== sc) sc.add(VR.rig);   // your hands and the tablet go along into the ship or the space station
+  vrPlace(c);
+  const r = _vrRender(sc, VR.cam);
+  VR.headY = clamp(lerp(VR.headY, VR.cam.position.y, .02), .7, 2.2);
+  return r;
+};
+// the window's own frame loop pauses while the headset shows the game: the headset drives the frames
+const _vrRAF = window.requestAnimationFrame.bind(window);
+window.requestAnimationFrame = function (cb) { if (VR.on && cb === frame) return 0; return _vrRAF(cb); };
+const _autoQualityVR = autoQuality;
+autoQuality = function (raw) { if (VR.on) return; return _autoQualityVR(raw); };
+const _drawOverlayVR = drawOverlay;
+drawOverlay = function (dt) { if (VR.on) { oc.clearRect(0, 0, innerWidth, innerHeight); return; } return _drawOverlayVR(dt); };
+function vrFrame(t) {
+  if (!VR.on) return;
+  VR.rendered = false;
+  vrReadPads();
+  try { vrInput(1 / 72); } catch (e) { console.warn('vr input', e); }
+  frame(performance.now());
+  if (!VR.rendered) { if (VR.rig.parent !== scene) scene.add(VR.rig); vrPlace(camera); _vrRender(scene, VR.cam); }
+  try { vrAfter(); } catch (e) { console.warn('vr after', e); }
+}
+// ---------- what the controllers do ----------
+function vrInput(dt) {
+  const L = VR.pad.L, R = VR.pad.R;
+  for (const k of VR.held) keys[k] = false; VR.held.clear();
+  const hold = k => { keys[k] = true; VR.held.add(k); };
+  VR.rig.updateMatrixWorld(true); vrPanelPlace();
+  const panelHit = vrPanelPick();
+  if (panelHit >= 0 && vrPress('R', 'trig')) { vrClick(panelHit); return; }
+  if (vrPress('L', 'stick') || (VR.mode === 'cmd' && vrPress('L', 'b'))) VR.panelHidden = !VR.panelHidden;
+  // snap turn
+  if (Math.abs(R.x) < .3) VR.snapReady = true;
+  const snap = () => { if (VR.snapReady && Math.abs(R.x) > .75) { VR.yaw -= Math.sign(R.x) * Math.PI / 6; VR.snapReady = false; } };
+  if (state === 'play' && !CTL.on && !INT.on && !STN.view) {
+    // ---- command ----
+    snap();
+    if (Math.abs(R.y) > .2) VR.k = clamp(VR.k * Math.exp(R.y * dt * 1.8), 14, 900);
+    if (L.x || L.y) {
+      const hq = VR.cam.getWorldQuaternion(new THREE.Quaternion()), f = new V3(0, 0, -1).applyQuaternion(hq); f.y = 0; f.normalize(); const r = new V3(-f.z, 0, f.x), sp = VR.k * .9 * dt;
+      cam.x = clamp(cam.x + (f.x * -L.y + r.x * L.x) * sp, -WORLD * 1.1, XMAX + 200); cam.z = clamp(cam.z + (f.z * -L.y + r.z * L.x) * sp, -WORLD * 1.1, WORLD * 1.1);
+    }
+    vrPick();
+    if (panelHit < 0 && vrPress('R', 'trig')) vrCommand(R.grip > .5);
+    if (vrPress('R', 'b')) { if (tool) setTool(null); else setSel([], false); }
+    if (vrPress('R', 'a')) { VR.page = VR.page === 'tools' ? 'main' : 'tools'; VR.panelHidden = false; }
+    if (vrPress('L', 'trig') && sel.size === 1) vrPossess([...sel][0]);
+    if (vrPress('L', 'a')) setPaused(!paused);
+    return;
+  }
+  VR.cursor.visible = false; for (const m of VR.rings) m.visible = false;
+  if (INT.on) {
+    snap(); const hq = VR.cam.getWorldQuaternion(new THREE.Quaternion()), f = new V3(0, 0, -1).applyQuaternion(hq);
+    INT.yaw = Math.atan2(f.x, f.z); INT.pitch = Math.asin(clamp(f.y, -1, 1));
+    INT.joy = (L.x || L.y) ? { id: -1, dx: L.x, dy: L.y } : null;
+    INT.keys.Space = !!R.a; INT.keys.ShiftLeft = !!R.b;
+    if (vrPress('R', 'trig')) intUse();
+    if (vrPress('L', 'a')) exitInterior();
+    return;
+  }
+  if (CTL.on) {
+    const ray = vrRay('right');
+    if (ray) {
+      if (CTL.kind === 'mg' && typeof MGC !== 'undefined') { MGC.yaw = Math.atan2(ray.d.x, ray.d.z); MGC.pitch = clamp(Math.asin(ray.d.y), -.55, .95); }
+      else { const t = rayTerrain(ray.o, ray.d, 20000); if (t < Infinity) { const p = ray.o.clone().addScaledVector(ray.d, t); CTL.aim.set(p.x, p.y, p.z); ctlClampAim(); } }
+    }
+    CTL.fire = R.trig > .5;
+    if (vrPress('R', 'a')) CTL.rk = true;
+    if (vrPress('R', 'b')) CTL.alt = true;
+    if (Math.abs(R.y) > .3) ctlZoom(Math.exp(R.y * dt * 1.5));
+    if (vrPress('L', 'a')) ctlExit(true);
+    return;
+  }
+  if (state === 'possess' && PZ.unit) {
+    const u = PZ.unit, t = u.type;
+    PZ.fire = R.trig > .5; PZ.ads = R.grip > .5;
+    if (vrPress('L', 'a')) { unpossess(); return; }
+    if (t === 'soldier' || t === 'tank') {
+      snap(); PZ.joy.x = L.x; PZ.joy.y = L.y;
+      const ray = vrRay('right'); if (ray) { PZ.yaw = Math.atan2(ray.d.x, ray.d.z); PZ.pitch = clamp(Math.asin(ray.d.y), -1.2, 1.25); }
+      PZ.mg = L.trig > .5;
+      if (vrPress('R', 'a')) PZ.jump = true;
+      if (vrPress('R', 'b') && t === 'soldier') pzReload();
+      if (vrPress('L', 'grip') && t === 'soldier') pzGrenade();
+      if (vrPress('L', 'b') && t === 'soldier') pzRocket();
+    } else if (t === 'heli') {
+      PZ.joy.x = L.x; PZ.joy.y = L.y; PZ.yaw -= R.x * dt * 1.6; HZ.up = R.y < -.4; HZ.down = R.y > .4;
+      if (vrPress('R', 'a')) HZ.unload = true;
+    } else {
+      // jets and drones: the left stick is the flight stick, the right stick throttle and rudder
+      VR.ax.x = L.x; VR.ax.y = L.y; JZ.stick.x = L.x; JZ.stick.y = L.y;
+      JZ.thrUp = R.y < -.4; JZ.thrDn = R.y > .4; if (R.y < -.4) hold('ShiftLeft'); if (R.y > .4) hold('ControlLeft');
+      if (R.x > .5) hold('KeyE'); if (R.x < -.5) hold('KeyQ');
+      PZ.jump = !!R.a; if (vrPress('R', 'b')) { hold('KeyX'); }
+      if (L.x > .3) hold('KeyD'); if (L.x < -.3) hold('KeyA'); if (L.y > .3) hold('KeyS'); if (L.y < -.3) hold('KeyW');
+      if (vrPress('L', 'trig')) cycleJetView();
+    }
+  }
+}
+// arcade flying reads the left stick directly (smooth, not on/off)
+const _arcadeFlyVR = arcadeFly;
+arcadeFly = function (j, dt, sx, sy) { if (VR.on && state === 'possess') { sx = clamp(VR.ax.x, -1, 1); sy = clamp(VR.ax.y, -1, 1); } return _arcadeFlyVR(j, dt, sx, sy); };
+// point at the battlefield: the ground under the laser and the unit nearest to it
+function vrPick() {
+  const ray = vrRay('right'); VR.hit = null; VR.hov = null;
+  if (!ray) { VR.cursor.visible = false; return; }
+  const t = rayTerrain(ray.o, ray.d, 30000), k = VR.k;
+  let best = null, bt = t;
+  for (const u of units) {
+    if (!u.alive || u.hidden || u.removed) continue;
+    const base = u.type === 'soldier' ? 1.6 : u.type === 'tank' ? 4.5 : u.type === 'heli' ? 7 : u.type === 'struct' ? 6 : u.type === 'ship' ? 30 : 8;
+    const c = u.type === 'soldier' ? new V3(u.pos.x, u.pos.y + 1, u.pos.z) : u.center ? u.center() : u.pos, Rr = Math.max(base, k * .006);
+    const tt = raySphere(ray.o, ray.d, c, Rr); if (tt > 0 && tt < bt + Rr) { bt = tt; best = u; }
+  }
+  VR.hov = best;
+  if (t < Infinity) VR.hit = ray.o.clone().addScaledVector(ray.d, t);
+  const C = VR.cursor; C.visible = !!VR.hit && !VR.panelOver;
+  if (VR.hit) { C.position.copy(VR.hit).add(new V3(0, .3, 0)); C.scale.setScalar(k * (tool ? .02 : .008)); C.material.color.setHex(tool ? 0xffd27a : best ? (best.team === CMD.team ? 0x9cff7a : 0xff6a50) : 0x7fd0ff); }
+  const c = VR.hand.right, len = Math.min(bt, t); if (c) c.userData.laser.scale.z = isFinite(len) ? Math.max(.05, len / k) : 8;
+}
+function vrCommand(add) {
+  const u = VR.hov, now = performance.now();
+  if (tool) { if (VR.hit) placeAt(VR.hit.clone()); return; }
+  if (u && canCommand(u)) {
+    if (now - VR.lastTrig < 380 && VR.lastU && VR.lastU.type === u.type) setSel(units.filter(o => canCommand(o) && o.type === u.type && o.pos.distanceTo(u.pos) < VR.k * 2.5), add);
+    else if (add && sel.has(u)) { sel.delete(u); updateSelPanel(); }
+    else setSel([u], add);
+    VR.lastTrig = now; VR.lastU = u; vrBuzz('right', .3, 30); return;
+  }
+  VR.lastTrig = now; VR.lastU = null;
+  if (sel.size && u && u.team !== CMD.team && u.alive) { issueAttack(u); vrBuzz('right', .6, 60); return; }
+  if (sel.size && VR.hit) { issueMove(VR.hit.clone(), add); markers.push({ p: VR.hit.clone(), t: 0, col: '#9cff7a' }); vrBuzz('right', .4, 40); return; }
+  if (!add) setSel([], false);
+}
+function vrBuzz(h, v, ms) { try { const c = VR.hand[h], s = c && c.userData.src, a = s && s.gamepad && s.gamepad.hapticActuators && s.gamepad.hapticActuators[0]; if (a && a.pulse) a.pulse(v, ms); } catch (e) { } }
+// "Besturen" works exactly like the button in the game: soldiers, tanks, aircraft, gunships, ships, MG posts…
+function vrPossess(u) {
+  if (!u) return;
+  setSel([u], false); updateSelPanel();
+  const b = document.getElementById('aCtrl'); if (b && !b.disabled && !b.hidden) b.click(); else if (canPossess(u)) possess(u);
+  if (state === 'possess') VR.yaw = PZ.yaw + Math.PI;
+}
+// ---------- the wrist tablet ----------
+function vrButtons() {
+  const B = [];
+  const add = (label, sub, act, on) => B.push({ label, sub, act, on });
+  if (DEC && DEC.open) { VR.title = '⚖ ' + DEC.open.D.t; DEC.open.D.o.forEach((o, i) => add(o[0], i === DEC.open.D.o.length - 1 ? 'kies je niets, dan deze' : '', () => decide(i))); return B; }
+  if (state === 'possess') {
+    const u = PZ.unit; VR.title = '🎮 ' + (u ? u.label().replace(/^Blauw |^Rood /, '') : '');
+    add('⬅ Terug naar bevel', 'X-knop', () => unpossess());
+    if (u && u.type === 'soldier') { add('🔄 Herladen', 'B-knop', () => pzReload()); add('💣 Granaat', 'linker greep', () => pzGrenade()); add('🚀 Raket', 'Y-knop', () => pzRocket()); add('🔫 Ander wapen', '', () => pzWeapon()); }
+    if (u && (u.type === 'jet')) { add('📷 Zicht', 'linker trekker', () => cycleJetView()); add(FL.arcade ? '🕹 Makkelijk' : '🕹 PRO', 'wisselen', () => { FL.arcade = !FL.arcade; }); }
+    add('🌙 Nachtzicht', NV.on ? 'aan' : 'uit', () => nvToggle(), NV.on);
+    return B;
+  }
+  if (CTL.on) { VR.title = '🎯 ' + CTL.kind.toUpperCase(); add('⬅ Terug', 'X-knop', () => ctlExit(true)); add('🚀 Wapen 2', 'A-knop', () => { CTL.rk = true; }); add('🔁 Wapen 3', 'B-knop', () => { CTL.alt = true; }); add('🌙 Nachtzicht', NV.on ? 'aan' : 'uit', () => nvToggle(), NV.on); return B; }
+  if (INT.on) { VR.title = INT.mode === 'space' ? '🛰 Ruimtestation' : '🚢 Vliegdekschip'; add('⬅ Naar buiten', 'X-knop', () => exitInterior()); add('✋ Gebruiken', 'rechter trekker', () => intUse()); return B; }
+  if (STN.view) { VR.title = '🛰 Ruimtestation'; add('🧑‍🚀 Naar binnen', '', () => stnCmd('inside')); add('🚀 Raket', '⛽ 80', () => stnCmd('rocket')); add('🧬 Analyseren', '', () => stnCmd('analyse')); add('🛰 Satellietscan', '', () => stnCmd('scan')); add('🌍 Terug', '', () => stnCmd('exit')); return B; }
+  if (VR.page === 'tools') {
+    VR.title = '🛒 Versterking' + (tool ? ' · ' + (KINDS[tool.kind] ? KINDS[tool.kind].label : '') : '');
+    const brs = [['all', 'Alles'], ['army', '🪖 Leger'], ['air', '✈ Lucht'], ['navy', '⚓ Marine'], ['sf', '🎯 SF']];
+    const bof = k => typeof BRANCH === 'undefined' ? 'army' : BRANCH.air.includes(k) ? 'air' : BRANCH.navy.includes(k) ? 'navy' : BRANCH.sf.includes(k) ? 'sf' : 'army';
+    const list = [...new Set([...document.querySelectorAll('#tools [data-tool]')].map(b => b.dataset.tool))].filter(k => KINDS[k] && (VR.br === 'all' || bof(k) === VR.br));
+    const per = 10, pages = Math.max(1, Math.ceil(list.length / per)); VR.tp = clamp(VR.tp, 0, pages - 1);
+    B.tabs = brs.map(([k, t]) => ({ label: t, on: VR.br === k, act: () => { VR.br = k; VR.tp = 0; } }));
+    for (const k of list.slice(VR.tp * per, VR.tp * per + per)) { const cost = COST[k] !== undefined ? `◆ ${COST[k] >= 1000 ? (COST[k] / 1000).toFixed(COST[k] % 1000 ? 1 : 0) + 'k' : COST[k]}` : ''; add(KINDS[k].label, cost, () => { setTool({ kind: k, team: spawnSide }); VR.page = 'main'; addFeed(null, null, '🎯 Wijs met de laser op de kaart en druk op de trekker om te plaatsen · B = annuleren'); }, tool && tool.kind === k); }
+    B.nav = [{ label: '◀', act: () => { VR.tp = Math.max(0, VR.tp - 1); } }, { label: `${VR.tp + 1} / ${pages}`, act: () => { } }, { label: '▶', act: () => { VR.tp = Math.min(pages - 1, VR.tp + 1); } }, { label: '⬅ Terug', act: () => { VR.page = 'main'; } }];
+    return B;
+  }
+  VR.title = paused ? '⏸ GEPAUZEERD' : '🎖 Bevel';
+  add('🛒 Versterking', 'A-knop', () => { VR.page = 'tools'; });
+  const one = sel.size === 1 ? [...sel][0] : null;
+  add('🎮 Besturen', one ? one.label().replace(/^Blauw |^Rood /, '') : 'kies 1 eenheid', () => one && vrPossess(one));
+  if (one && one.type === 'ship' && one.variant === 'carrier') add('🛏 Binnenkant', 'rondlopen aan boord', () => enterInterior(one));
+  add('✋ Stop', sel.size ? sel.size + ' gekozen' : '', () => stopSel());
+  add('✖ Niets kiezen', 'B-knop', () => { setSel([], false); setTool(null); });
+  add('⏸ Pauze', 'X-knop', () => setPaused(!paused), paused);
+  add('🌙 Nachtzicht', NV.on ? 'aan' : 'uit', () => nvToggle(), NV.on);
+  if (typeof FORT !== 'undefined' && FORT.built && FORT.towers.length) add('🗼 Fortkanon', 'zelf schieten', () => mgTowerEnter());
+  const stb = document.getElementById('btnStn'); if (stb && !stb.hidden && stb.offsetParent !== null) add('🛰 Ruimtestation', '', () => stb.click());
+  add('🔍 Dichterbij', 'rechter stick', () => { VR.k = Math.max(14, VR.k / 1.6); });
+  add('🔭 Verder weg', 'rechter stick', () => { VR.k = Math.min(900, VR.k * 1.6); });
+  add('🚪 VR verlaten', '', () => VR.sess && VR.sess.end());
+  return B;
+}
+function vrDrawPanel() {
+  const U = VR.ui, x = U.x, W = 600, H = 800, B = vrButtons();
+  const money = ECO.money[CMD.team], m = money >= 1e9 ? (money / 1e9).toFixed(1) + ' mld' : money >= 1e6 ? (money / 1e6).toFixed(1) + ' mln' : Math.floor(money);
+  const selTxt = sel.size ? Object.entries([...sel].reduce((a, u) => { const n = (u.label ? u.label() : u.type).replace(/^Blauw |^Rood /, ''); a[n] = (a[n] || 0) + 1; return a; }, {})).slice(0, 3).map(([n, c]) => `${c}× ${n}`).join(' · ') : 'niets gekozen';
+  const sig = JSON.stringify([VR.title, B.map(b => b.label + b.sub + !!b.on), B.tabs && B.tabs.map(b => b.on), B.nav && B.nav[1].label, U.hov, m, selTxt, ZM.on ? Math.floor(ZM.cure) : 0]);
+  if (sig === U.sig) return; U.sig = sig;
+  x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(14,17,11,.93)'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e9b949'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic';
+  x.fillStyle = '#e9b949'; x.font = '700 34px Chakra Petch, sans-serif'; x.fillText(`◆ ${m}`, 24, 52);
+  x.fillStyle = CMD.team ? '#e2543c' : '#6fb2dc'; x.textAlign = 'right'; x.fillText(CMD.team ? 'ROOD' : 'BLAUW', W - 24, 52); x.textAlign = 'left';
+  x.fillStyle = '#efe6cf'; x.font = '700 30px Chakra Petch, sans-serif'; x.fillText((VR.title || '').slice(0, 30), 24, 100);
+  x.fillStyle = '#b3ab96'; x.font = '500 22px Chakra Petch, sans-serif'; x.fillText((ZM.on ? `🧪 ${Math.floor(ZM.cure)}% · ` : '') + selTxt.slice(0, 44), 24, 134);
+  U.btn = []; let y = 156;
+  const btn = (bx, by, bw, bh, b, i) => {
+    const hv = U.hov === i; x.fillStyle = b.on ? 'rgba(233,185,73,.32)' : hv ? 'rgba(127,208,255,.25)' : 'rgba(255,255,255,.07)'; x.fillRect(bx, by, bw, bh);
+    x.strokeStyle = b.on ? '#e9b949' : hv ? '#7fd0ff' : 'rgba(255,255,255,.25)'; x.lineWidth = 2; x.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+    x.fillStyle = '#fff'; x.font = `700 ${bh > 70 ? 25 : 21}px Chakra Petch, sans-serif`; x.textAlign = 'center'; x.fillText(String(b.label).slice(0, 22), bx + bw / 2, by + (b.sub ? bh / 2 - 2 : bh / 2 + 8));
+    if (b.sub) { x.fillStyle = '#b3ab96'; x.font = '500 17px Chakra Petch, sans-serif'; x.fillText(String(b.sub).slice(0, 28), bx + bw / 2, by + bh / 2 + 24); }
+    x.textAlign = 'left'; U.btn.push({ x: bx, y: by, w: bw, h: bh, act: b.act, i, label: b.label });
+  };
+  let i = 0;
+  if (B.tabs) { const w = (W - 48 - 4 * 6) / 5; B.tabs.forEach((b, k) => btn(24 + k * (w + 6), y, w, 48, b, i++)); y += 58; }
+  const bw = (W - 48 - 12) / 2, bh = 86;
+  B.forEach((b, k) => { btn(24 + (k % 2) * (bw + 12), y + Math.floor(k / 2) * (bh + 10), bw, bh, b, i++); });
+  if (B.nav) { const ny = H - 80, w = (W - 48 - 18) / 4; B.nav.forEach((b, k) => btn(24 + k * (w + 6), ny, w, 58, b, i++)); }
+  else { x.fillStyle = '#8f8a7a'; x.font = '500 17px Chakra Petch, sans-serif'; const help = state === 'possess' ? 'Trekker = vuren · greep = richten · A = springen/bom · X = terug' : CTL.on ? 'Wijs = richten · trekker = vuren · X = terug' : 'Trekker = kiezen of bevel · greep erbij = toevoegen · linker trekker = besturen'; x.fillText(help, 24, H - 26); }
+  U.tex.needsUpdate = true;
+}
+// the tablet floats just above your left hand and always turns towards your eyes
+function vrPanelPlace() {
+  const g = VR.grip.left, P = VR.panel;
+  P.visible = !!g && g.visible !== false && !VR.panelHidden; if (!P.visible) return;
+  const eye = VR.cam.position, to = eye.clone().sub(g.position).setY(0); if (to.lengthSq() > 1e-6) to.setLength(.04);
+  P.position.copy(g.position).add(new V3(0, .14, 0)).add(to);
+  P.lookAt(VR.cam.getWorldPosition(new V3())); P.updateMatrixWorld(true);
+}
+function vrPanelPick() {
+  VR.panelOver = false; const U = VR.ui; if (!U || !VR.panel.visible || !VR.panel.parent) { if (U) U.hov = -1; return -1; }
+  const ray = vrRay('right'); if (!ray) return -1;
+  const rc = new THREE.Raycaster(ray.o, ray.d, 0, 1e7), h = rc.intersectObject(VR.panel, false)[0];
+  if (!h || !h.uv) { U.hov = -1; return -1; }
+  VR.panelOver = true; const px = h.uv.x * 600, py = (1 - h.uv.y) * 800;
+  const c = VR.hand.right; if (c) c.userData.laser.scale.z = Math.max(.02, h.distance / VR.rig.scale.x);
+  const b = U.btn.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h); U.hov = b ? b.i : -1; return b ? b.i : -1;
+}
+function vrClick(i) { const b = VR.ui.btn.find(b => b.i === i); if (b && b.act) { b.act(); vrBuzz('right', .3, 25); VR.ui.sig = ''; VR.panelT = 0; } }
+// ---------- messages in front of your eyes ----------
+const _addFeedVR = addFeed;
+addFeed = function (a, b, m) { const r = _addFeedVR.apply(this, arguments); if (VR.on && m) { VR.feed.push(String(m).replace(/\bEsc\b/g, 'X-knop')); if (VR.feed.length > 3) VR.feed.shift(); VR.toastT = 6; } return r; };
+function vrDrawToast() {
+  const T = VR.toast, x = T.x, lines = VR.feed.slice(-3), sig = lines.join('|') + (VR.toastT > 0);
+  VR.toastMesh.visible = VR.toastT > 0 && lines.length > 0; if (sig === T.sig) return; T.sig = sig;
+  x.clearRect(0, 0, 1024, 224); if (!VR.toastMesh.visible) { T.tex.needsUpdate = true; return; }
+  x.fillStyle = 'rgba(14,17,11,.78)'; x.fillRect(0, 0, 1024, 224); x.fillStyle = '#e9b949'; x.fillRect(0, 0, 6, 224);
+  x.font = '600 34px Chakra Petch, sans-serif'; x.textBaseline = 'middle';
+  lines.forEach((l, i) => { x.fillStyle = i === lines.length - 1 ? '#fff' : '#b3ab96'; x.fillText(l.slice(0, 58), 22, 40 + i * 70); });
+  T.tex.needsUpdate = true;
+}
+// ---------- after each frame: rings under the chosen units, the tablet, the rifle ----------
+function vrAfter() {
+  const cmd = VR.mode === 'cmd';
+  if (cmd) {
+    let i = 0; const k = VR.k;
+    const ring = (u, col) => { if (i >= VR.rings.length || !u.alive) return; const m = VR.rings[i++], base = u.type === 'soldier' ? 1.2 : u.type === 'tank' ? 4 : u.type === 'ship' ? 20 : 6; m.visible = true; m.position.set(u.pos.x, (u.type === 'jet' || u.type === 'heli' || u.type === 'drone' ? u.pos.y : Math.max(getH(u.pos.x, u.pos.z), WATER)) + .4, u.pos.z); m.scale.setScalar(Math.max(base, k * .006)); m.material.color.setHex(col); };
+    for (const u of sel) ring(u, 0x9cff7a);
+    if (VR.hov && !sel.has(VR.hov)) ring(VR.hov, VR.hov.team === CMD.team ? 0xfff27a : 0xff6a50);
+    for (; i < VR.rings.length; i++) VR.rings[i].visible = false;
+  }
+  const c = VR.hand.right;
+  if (c) { const show = cmd || VR.mode === 'sol' || VR.mode === 'tank' || VR.mode === 'ctl' || VR.panelOver; c.userData.laser.visible = show; c.userData.laser.material.color.setHex(VR.mode === 'sol' || VR.mode === 'tank' ? 0xff4030 : 0x7fd0ff); if (VR.mode === 'sol' || VR.mode === 'tank') c.userData.laser.scale.z = 60; }
+  if (VR.hand.left) VR.hand.left.userData.laser.visible = false;
+  VR.rifle.visible = VR.mode === 'sol';
+  // as a soldier you do not see your own body from the inside
+  const u = PZ.unit;
+  if (VR.mode === 'sol' && u && u.group) { u.group.visible = false; VR.solHidden = u; } else if (VR.solHidden) { VR.solHidden.group.visible = true; VR.solHidden = null; }
+  VR.toastT -= 1 / 72; vrDrawToast();
+  // the tablet is redrawn a few times per second, or at once when the laser moves to another button
+  const U = VR.ui; VR.panelT = (VR.panelT || 0) - 1 / 72;
+  if (VR.panel.visible && (U.hov !== U.lastHov || VR.panelT <= 0)) { VR.panelT = .15; U.lastHov = U.hov; vrDrawPanel(); }
+}
+// ---------- starting and stopping VR ----------
+async function vrStart() {
+  if (VR.on || !navigator.xr) return;
+  if (state !== 'play' && state !== 'possess') { flashTip('Start eerst een spel, dan 🥽'); return; }
+  try {
+    const s = await navigator.xr.requestSession('immersive-vr', { optionalFeatures: ['local-floor', 'bounded-floor'] });
+    if (!VR.built) { vrBuildHands(); VR.built = true; }
+    renderer.xr.enabled = true; renderer.xr.setReferenceSpaceType('local-floor'); renderer.xr.setFramebufferScaleFactor(.85);
+    await renderer.xr.setSession(s);
+    VR.sess = s; VR.on = true; VR.rig.visible = true; VR.page = 'main'; VR.feed = []; VR.panelHidden = false;
+    try { const l = s.renderState.baseLayer; if (l && 'fixedFoveation' in l) l.fixedFoveation = 1; } catch (e) { }
+    try { if (s.updateTargetFrameRate && s.supportedFrameRates && [...s.supportedFrameRates].includes(72)) s.updateTargetFrameRate(72); } catch (e) { }
+    // the headset has to draw everything twice: no shadows in VR
+    VR.shadow = sun.castShadow; sun.castShadow = false;
+    const d = new V3(); camera.getWorldDirection(d); VR.yaw = Math.atan2(-d.x, -d.z); VR.k = clamp(cam.D * .55, 40, 420);
+    s.addEventListener('end', vrEnded);
+    document.body.classList.add('inVR');
+    renderer.setAnimationLoop(vrFrame);
+    addFeed(null, null, '🥽 VR aan · rechter trekker = kiezen en bevelen · A = versterking · linker stick = schuiven · rechter stick = draaien en zoomen');
+  } catch (e) { console.warn(e); flashTip('VR kon niet starten: ' + (e && e.message ? e.message : e)); }
+}
+function vrEnded() {
+  VR.on = false; VR.sess = null; renderer.setAnimationLoop(null); renderer.xr.enabled = false; VR.rig.visible = false; VR.cursor.visible = false; for (const m of VR.rings) m.visible = false;
+  sun.castShadow = VR.shadow; if (VR.solHidden) { VR.solHidden.group.visible = true; VR.solHidden = null; }
+  for (const k of VR.held) keys[k] = false; VR.held.clear(); PZ.fire = PZ.ads = false; CTL.fire = false;
+  document.body.classList.remove('inVR'); resize();
+  _vrRAF(frame);
+  addFeed(null, null, '🥽 VR uit');
+}
+// the 🥽 button appears only where a VR headset can be used (the Quest browser, or a PC with a headset)
+{
+  const vb = document.getElementById('viewBtns');
+  if (vb && navigator.xr && navigator.xr.isSessionSupported) {
+    navigator.xr.isSessionSupported('immersive-vr').then(ok => {
+      if (!ok) return; VR.ok = true;
+      const b = document.createElement('button'); b.className = 'vb'; b.id = 'btnVR'; b.title = 'Speel in VR (Meta Quest)'; b.textContent = '🥽'; vb.insertBefore(b, vb.children[1] || null);
+      b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); vrStart(); });
+      // the start screen also says that VR works here
+      const st = document.getElementById('startSub'); if (st && st.parentNode) { const n = document.createElement('div'); n.className = 'lbl'; n.style.cssText = 'margin-top:8px;color:#7fd0ff'; n.textContent = '🥽 VR kan hier: start de slag en druk rechtsboven op 🥽'; st.parentNode.after(n); }
+    }).catch(() => { });
+  }
+}
+
 </script>
