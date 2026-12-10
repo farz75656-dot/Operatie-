@@ -15236,7 +15236,7 @@ function vrBuildHands() {
   VR.panel.renderOrder = 12; VR.rig.add(VR.panel);
   const tc = document.createElement('canvas'); tc.width = 1024; tc.height = 224; VR.toast = { c: tc, x: tc.getContext('2d'), tex: new THREE.CanvasTexture(tc), sig: '' };
   VR.toastMesh = new THREE.Mesh(new THREE.PlaneGeometry(.78, .17), new THREE.MeshBasicMaterial({ map: VR.toast.tex, transparent: true, depthTest: false }));
-  VR.toastMesh.position.set(0, -.3, -1.05); VR.toastMesh.rotation.x = -.25; VR.toastMesh.renderOrder = 20; VR.cam.add(VR.toastMesh);
+  VR.toastMesh.position.set(0, .3, -1.05); VR.toastMesh.rotation.x = .25; VR.toastMesh.renderOrder = 20; VR.cam.add(VR.toastMesh);
 }
 function vrAttach() {
   if (VR.grip.right && VR.rifle.parent !== VR.grip.right) { VR.grip.right.add(VR.rifle); VR.rifle.rotation.x = -.5; VR.rifle.position.set(0, -.02, .02); }
@@ -15279,6 +15279,15 @@ function vrPlace(c) {
   }
   VR.cam.near = VR.mode === 'cmd' ? .02 : .05; VR.cam.far = VR.mode === 'cmd' ? Math.round(14000 / VR.k) : 4000;
   R.updateMatrixWorld(true);
+}
+// in the table model the headset shrinks the world, but smoke, flames, glows and snowflakes were drawn
+// at their full size in metres of the headset, so they covered the whole table as a white or orange mist.
+// They now shrink along with the world (outside VR the factor is exactly 1, nothing changes there).
+{
+  const VS = 'length( viewMatrix[ 0 ].xyz )', SL = THREE.ShaderLib;
+  SL.sprite.vertexShader = SL.sprite.vertexShader.replace('mvPosition.xy += rotatedPosition;', '#ifdef USE_SIZEATTENUATION\n\tmvPosition.xy += rotatedPosition * ' + VS + ';\n\t#else\n\tmvPosition.xy += rotatedPosition;\n\t#endif');
+  SL.points.vertexShader = SL.points.vertexShader.replace('gl_PointSize *= ( scale / - mvPosition.z );', 'gl_PointSize *= ( scale * ' + VS + ' / - mvPosition.z );');
+  scene.traverse(o => { const m = o.material; if (m && m.isShaderMaterial && m.vertexShader && m.vertexShader.includes('*iSR.x;')) { m.vertexShader = m.vertexShader.replace('*iSR.x;', '*iSR.x*' + VS + ';'); m.needsUpdate = true; } });
 }
 // three.js works out one shared view for both eyes to skip things outside it; with a shrunken table model
 // that shared view ends up hundreds of metres in front of you, so it is rebuilt here around your eyes
@@ -15445,7 +15454,19 @@ function vrPossess(u) {
 // ---------- the wrist tablet ----------
 function vrButtons() {
   const B = [];
-  const add = (label, sub, act, on) => B.push({ label, sub, act, on });
+  const add = (label, sub, act, on, dis) => B.push({ label, sub, act, on, dis });
+  VR.info = '';
+  // a window that pops up on the page (evacuation: how and where to) is shown on the tablet instead
+  const dlg = document.getElementById('evAsk');
+  if (dlg) {
+    VR.title = (dlg.querySelector('h3') || {}).textContent || 'Kies'; VR.info = (dlg.querySelector('.sub') || {}).textContent || '';
+    for (const b of dlg.querySelectorAll('button')) {
+      if (b.closest('[hidden]')) continue;
+      const sm = b.querySelector('small'), label = [...b.childNodes].filter(n => n.nodeType === 3 || (n.nodeType === 1 && n.tagName !== 'SMALL')).map(n => n.textContent).join('').trim();
+      add(label || b.textContent.trim(), sm ? sm.textContent : '', () => b.click(), b.classList.contains('on'), b.disabled);
+    }
+    return B;
+  }
   if (DEC && DEC.open) { VR.title = '⚖ ' + DEC.open.D.t; DEC.open.D.o.forEach((o, i) => add(o[0], i === DEC.open.D.o.length - 1 ? 'kies je niets, dan deze' : '', () => decide(i))); return B; }
   if (state === 'possess') {
     const u = PZ.unit; VR.title = '🎮 ' + (u ? u.label().replace(/^Blauw |^Rood /, '') : '');
@@ -15474,6 +15495,7 @@ function vrButtons() {
   const one = sel.size === 1 ? [...sel][0] : null;
   add('🎮 Besturen', one ? one.label().replace(/^Blauw |^Rood /, '') : 'kies 1 eenheid', () => one && vrPossess(one));
   if (one && one.type === 'ship' && one.variant === 'carrier') add('🛏 Binnenkant', 'rondlopen aan boord', () => enterInterior(one));
+  if (KINDS.evac) add('🏙 Evacueer stad', 'wijs op een stad', () => { setTool({ kind: 'evac', team: spawnSide }); addFeed(null, null, '🏙 Wijs met de laser op een stad en druk op de trekker · B = annuleren'); }, tool && tool.kind === 'evac');
   add('✋ Stop', sel.size ? sel.size + ' gekozen' : '', () => stopSel());
   add('✖ Niets kiezen', 'B-knop', () => { setSel([], false); setTool(null); });
   add('⏸ Pauze', 'X-knop', () => setPaused(!paused), paused);
@@ -15489,25 +15511,25 @@ function vrDrawPanel() {
   const U = VR.ui, x = U.x, W = 600, H = 800, B = vrButtons();
   const money = ECO.money[CMD.team], m = money >= 1e9 ? (money / 1e9).toFixed(1) + ' mld' : money >= 1e6 ? (money / 1e6).toFixed(1) + ' mln' : Math.floor(money);
   const selTxt = sel.size ? Object.entries([...sel].reduce((a, u) => { const n = (u.label ? u.label() : u.type).replace(/^Blauw |^Rood /, ''); a[n] = (a[n] || 0) + 1; return a; }, {})).slice(0, 3).map(([n, c]) => `${c}× ${n}`).join(' · ') : 'niets gekozen';
-  const sig = JSON.stringify([VR.title, B.map(b => b.label + b.sub + !!b.on), B.tabs && B.tabs.map(b => b.on), B.nav && B.nav[1].label, U.hov, m, selTxt, ZM.on ? Math.floor(ZM.cure) : 0]);
+  const sig = JSON.stringify([VR.title, B.map(b => b.label + b.sub + !!b.on + !!b.dis), VR.info, B.tabs && B.tabs.map(b => b.on), B.nav && B.nav[1].label, U.hov, m, selTxt, ZM.on ? Math.floor(ZM.cure) : 0]);
   if (sig === U.sig) return; U.sig = sig;
   x.clearRect(0, 0, W, H); x.fillStyle = 'rgba(14,17,11,.93)'; x.fillRect(0, 0, W, H); x.strokeStyle = '#e9b949'; x.lineWidth = 4; x.strokeRect(2, 2, W - 4, H - 4);
   x.textAlign = 'left'; x.textBaseline = 'alphabetic';
   x.fillStyle = '#e9b949'; x.font = '700 34px Chakra Petch, sans-serif'; x.fillText(`◆ ${m}`, 24, 52);
   x.fillStyle = CMD.team ? '#e2543c' : '#6fb2dc'; x.textAlign = 'right'; x.fillText(CMD.team ? 'ROOD' : 'BLAUW', W - 24, 52); x.textAlign = 'left';
   x.fillStyle = '#efe6cf'; x.font = '700 30px Chakra Petch, sans-serif'; x.fillText((VR.title || '').slice(0, 30), 24, 100);
-  x.fillStyle = '#b3ab96'; x.font = '500 22px Chakra Petch, sans-serif'; x.fillText((ZM.on ? `🧪 ${Math.floor(ZM.cure)}% · ` : '') + selTxt.slice(0, 44), 24, 134);
+  x.fillStyle = '#b3ab96'; x.font = '500 22px Chakra Petch, sans-serif'; x.fillText(VR.info ? VR.info.slice(0, 46) : (ZM.on ? `🧪 ${Math.floor(ZM.cure)}% · ` : '') + selTxt.slice(0, 44), 24, 134);
   U.btn = []; let y = 156;
   const btn = (bx, by, bw, bh, b, i) => {
-    const hv = U.hov === i; x.fillStyle = b.on ? 'rgba(233,185,73,.32)' : hv ? 'rgba(127,208,255,.25)' : 'rgba(255,255,255,.07)'; x.fillRect(bx, by, bw, bh);
-    x.strokeStyle = b.on ? '#e9b949' : hv ? '#7fd0ff' : 'rgba(255,255,255,.25)'; x.lineWidth = 2; x.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
-    x.fillStyle = '#fff'; x.font = `700 ${bh > 70 ? 25 : 21}px Chakra Petch, sans-serif`; x.textAlign = 'center'; x.fillText(String(b.label).slice(0, 22), bx + bw / 2, by + (b.sub ? bh / 2 - 2 : bh / 2 + 8));
-    if (b.sub) { x.fillStyle = '#b3ab96'; x.font = '500 17px Chakra Petch, sans-serif'; x.fillText(String(b.sub).slice(0, 28), bx + bw / 2, by + bh / 2 + 24); }
-    x.textAlign = 'left'; U.btn.push({ x: bx, y: by, w: bw, h: bh, act: b.act, i, label: b.label });
+    const hv = U.hov === i && !b.dis, big = bh > 70, small = bh < 60; x.fillStyle = b.on ? 'rgba(233,185,73,.32)' : hv ? 'rgba(127,208,255,.25)' : b.dis ? 'rgba(255,255,255,.02)' : 'rgba(255,255,255,.07)'; x.fillRect(bx, by, bw, bh);
+    x.strokeStyle = b.on ? '#e9b949' : hv ? '#7fd0ff' : b.dis ? 'rgba(255,255,255,.1)' : 'rgba(255,255,255,.25)'; x.lineWidth = 2; x.strokeRect(bx + 1, by + 1, bw - 2, bh - 2);
+    x.fillStyle = b.dis ? '#6b675c' : '#fff'; x.font = `700 ${big ? 25 : small ? 18 : 21}px Chakra Petch, sans-serif`; x.textAlign = 'center'; x.fillText(String(b.label).slice(0, 24), bx + bw / 2, by + (b.sub ? bh / 2 - (small ? 4 : 2) : bh / 2 + 8));
+    if (b.sub) { x.fillStyle = b.dis ? '#5a574e' : '#b3ab96'; x.font = `500 ${small ? 14 : 17}px Chakra Petch, sans-serif`; x.fillText(String(b.sub).slice(0, 30), bx + bw / 2, by + bh / 2 + (small ? 16 : 24)); }
+    x.textAlign = 'left'; U.btn.push({ x: bx, y: by, w: bw, h: bh, act: b.dis ? null : b.act, i, label: b.label });
   };
   let i = 0;
   if (B.tabs) { const w = (W - 48 - 4 * 6) / 5; B.tabs.forEach((b, k) => btn(24 + k * (w + 6), y, w, 48, b, i++)); y += 58; }
-  const bw = (W - 48 - 12) / 2, bh = 86;
+  const rows = Math.max(1, Math.ceil(B.length / 2)), room = (B.nav ? H - 90 : H - 46) - y, bw = (W - 48 - 12) / 2, bh = Math.max(40, Math.min(86, room / rows - 10));
   B.forEach((b, k) => { btn(24 + (k % 2) * (bw + 12), y + Math.floor(k / 2) * (bh + 10), bw, bh, b, i++); });
   if (B.nav) { const ny = H - 80, w = (W - 48 - 18) / 4; B.nav.forEach((b, k) => btn(24 + k * (w + 6), ny, w, 58, b, i++)); }
   else { x.fillStyle = '#8f8a7a'; x.font = '500 17px Chakra Petch, sans-serif'; const help = state === 'possess' ? 'Trekker = vuren · greep = richten · A = springen/bom · X = terug' : CTL.on ? 'Wijs = richten · trekker = vuren · X = terug' : 'Trekker = kiezen of bevel · greep erbij = toevoegen · linker trekker = besturen'; x.fillText(help, 24, H - 26); }
@@ -15534,6 +15556,8 @@ function vrClick(i) { const b = VR.ui.btn.find(b => b.i === i); if (b && b.act) 
 // ---------- messages in front of your eyes ----------
 const _addFeedVR = addFeed;
 addFeed = function (a, b, m) { const r = _addFeedVR.apply(this, arguments); if (VR.on && m) { VR.feed.push(String(m).replace(/\bEsc\b/g, 'X-knop')); if (VR.feed.length > 3) VR.feed.shift(); VR.toastT = 6; } return r; };
+const _flashTipVR = flashTip;
+flashTip = function (s) { if (VR.on && s) { VR.feed.push(String(s)); if (VR.feed.length > 3) VR.feed.shift(); VR.toastT = 5; } return _flashTipVR.apply(this, arguments); };
 function vrDrawToast() {
   const T = VR.toast, x = T.x, lines = VR.feed.slice(-3), sig = lines.join('|') + (VR.toastT > 0);
   VR.toastMesh.visible = VR.toastT > 0 && lines.length > 0; if (sig === T.sig) return; T.sig = sig;
