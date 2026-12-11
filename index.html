@@ -15649,11 +15649,13 @@ const vrStationKind = () => CTL.on && CTL.kind !== 'mg';
 
 // ---------- the weapons you hold ----------
 function vrGunModel(kind) {
-  const g = new THREE.Group(), K = mdlKit(g), dk = 0x1b1c1d, md = 0x2c2e30, od = 0x3d4034;
-  let mz, fore, sy, sz;
+  // the model sits in 'inner', shifted so that its pistol grip is in the palm of your hand
+  const g = new THREE.Group(), inner = new THREE.Group(), K = mdlKit(inner), dk = 0x1b1c1d, md = 0x2c2e30, od = 0x3d4034;
+  inner.position.set(0, .062, -.03); g.add(inner);
+  let mz, fore, sy, sz, magM = null, magP = null;
   if (kind === 'pistol') {
     K.box(.032, .042, .19, md, 0, .02, -.06); K.box(.03, .1, .045, dk, 0, -.045, .01, .25);
-    K.box(.012, .012, .01, dk, 0, .047, -.145); for (const s of [-1, 1]) K.box(.007, .012, .01, dk, s * .009, .047, .025);
+    magP = new V3(0, -.09, .015); K.box(.012, .012, .01, dk, 0, .047, -.145); for (const s of [-1, 1]) K.box(.007, .012, .01, dk, s * .009, .047, .025);
     mz = new V3(0, .022, -.16); fore = null; sy = .047; sz = -.145;
   } else {
     const L = kind === 'sniper' ? 1.15 : kind === 'mg' ? 1 : .86, bl = L - .44;
@@ -15662,24 +15664,24 @@ function vrGunModel(kind) {
     K.box(.056, .062, .26, od, 0, .03, -.38);                       // handguard
     K.box(.045, .09, .22, md, 0, -.005, .17);                       // stock
     K.box(.034, .1, .045, dk, 0, -.065, .03, .3);                   // grip
-    K.box(.034, kind === 'mg' ? .09 : .13, kind === 'mg' ? .1 : .06, dk, 0, -.08, -.14, -.2);   // magazine
+    magM = K.box(.034, kind === 'mg' ? .09 : .13, kind === 'mg' ? .1 : .06, dk, 0, -.08, -.14, -.2); magP = new V3(0, -.11, -.15);   // magazine
     if (kind === 'sniper') { K.box(.01, .07, .01, dk, -.03, -.03, -.62, .4); K.box(.01, .07, .01, dk, .03, -.03, -.62, .4); }
     // the red-dot sight: an open frame you can look through
     for (const s of [-1, 1]) K.box(.006, .05, .06, dk, s * .021, .09, -.1);
     K.box(.048, .006, .06, dk, 0, .117, -.1); K.box(.048, .01, .07, dk, 0, .062, -.1);
     mz = new V3(0, .035, -.27 - bl); fore = new V3(0, -.005, -.38); sy = .09; sz = -.1;
   }
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(.036, .044), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: .1, depthWrite: false })); glass.position.set(0, sy, sz); g.add(glass);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(.036, .044), new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: .1, depthWrite: false })); glass.position.set(0, sy, sz); inner.add(glass);
   // the red dot sits far out along the barrel, so it is exactly where the bullets go; you only see it through the sight
   const dot = new THREE.Mesh(new THREE.CircleGeometry(.12, 16), new THREE.MeshBasicMaterial({ color: 0xff2a1a, depthTest: false, transparent: true }));
-  dot.position.set(0, sy, -40); dot.renderOrder = 30; dot.frustumCulled = false; dot.visible = false; g.add(dot);
+  dot.position.set(0, sy, -40); dot.renderOrder = 30; dot.frustumCulled = false; dot.visible = false; inner.add(dot);
   const laser = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new V3(), new V3(0, 0, -1)]), new THREE.LineBasicMaterial({ color: 0xff3020, transparent: true, opacity: .3 }));
-  laser.position.copy(mz); laser.frustumCulled = false; g.add(laser);
+  laser.position.copy(mz); laser.frustumCulled = false; inner.add(laser);
   // a small ammo counter on top at the back, tilted towards your eye
   const ac = document.createElement('canvas'); ac.width = 256; ac.height = 64; const at = new THREE.CanvasTexture(ac);
   const am = new THREE.Mesh(new THREE.PlaneGeometry(.064, .016), new THREE.MeshBasicMaterial({ map: at, transparent: true, depthWrite: false }));
-  am.position.set(0, kind === 'pistol' ? .05 : .068, kind === 'pistol' ? .04 : .05); am.rotation.x = -1.05; g.add(am);
-  return { g, mz, fore, sy, dot, laser, ac, at, sig: '' };
+  am.position.set(0, kind === 'pistol' ? .05 : .068, kind === 'pistol' ? .04 : .05); am.rotation.x = -1.05; inner.add(am);
+  return { g, inner, mz, fore, sy, dot, laser, ac, at, mag: magM, magP, sig: '' };
 }
 function vrGunPlace() {
   const rg = VR.grip.right, rc = VR.hand.right, u = PZ.unit; if (!rg || !rc || !u) return false;
@@ -15691,9 +15693,9 @@ function vrGunPlace() {
   if (VR.two && lg && G.fore) g.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(rg.position, lg.position, new V3(0, 1, 0).applyQuaternion(rc.quaternion)));
   else g.quaternion.copy(rc.quaternion);
   g.updateMatrixWorld(true);
-  g.localToWorld(VR.gunMz.copy(G.mz)); VR.gunDir.set(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())).normalize();
+  G.inner.localToWorld(VR.gunMz.copy(G.mz)); VR.gunDir.set(0, 0, -1).applyQuaternion(g.getWorldQuaternion(new THREE.Quaternion())).normalize();
   // the sight at your eye: aim precisely
-  const e = g.worldToLocal(VR.cam.getWorldPosition(new V3()));
+  const e = G.inner.worldToLocal(VR.cam.getWorldPosition(new V3()));
   VR.ads = Math.abs(e.x) < .035 && Math.abs(e.y - G.sy) < .035 && e.z > -.05 && e.z < .5; G.dot.visible = VR.ads;
   return true;
 }
@@ -16005,7 +16007,7 @@ vrInput = function (dt) {
       if (lg) { VR.lHist.push({ p: lg.getWorldPosition(new V3()), t: performance.now() }); if (VR.lHist.length > 8) VR.lHist.shift(); }
       if (L.grip > .6) {
         if (!VR.two && !VR.nade && vrPress('L', 'grip') && lg) {
-          const G = VR.gun, fw = G && G.fore ? G.g.localToWorld(G.fore.clone()) : null;
+          const G = VR.gun, fw = G && G.fore ? G.inner.localToWorld(G.fore.clone()) : null;
           if (fw && lg.getWorldPosition(new V3()).distanceTo(fw) < .3) { VR.two = true; vrBuzz('left', .3, 30); }
           else if (PZ.nades > 0) VR.nade = true; else flashTip('Geen granaten meer');
         }
@@ -16083,5 +16085,215 @@ vrButtons = function () {
 // leaving VR: the hatch line and mark disappear, the station lets go of your hands
 const _vrEnded67 = vrEnded;
 vrEnded = function () { if (VR.hidModel) { if (VR.hidModel.model) VR.hidModel.model.visible = true; VR.hidModel = null; } if (VR.hatch) { VR.hatch.line.visible = VR.hatch.mark.visible = false; } if (VR.rig.parent !== scene) scene.add(VR.rig); VR.anchor = null; VR.two = VR.nade = false; return _vrEnded67.apply(this, arguments); };
+
+// ================= VR · hands and feel (Meta Quest 3) =================
+// · Real gloved hands instead of black blocks: the index finger follows the trigger, the other fingers the grip button,
+//   the thumb goes down when it rests on a button. With a gun the right hand holds its grip, and with two hands
+//   the left hand sits on the front of the gun.
+// · Being hit: both controllers vibrate and the edges of your view flash red; low health makes the edges pulse.
+//   Your own hits: a short tick in the right hand and a white cross on the target (red when it is a kill).
+// · A watch on your left wrist shows health, ammo, rockets and grenades.
+// · Reloading by hand: B drops the empty magazine (the normal reload starts). Grab a new magazine at your chest or belt
+//   with the left grip button and push it into the gun: the reload is done at once.
+Object.assign(VR, { hands: {}, hurt: 0, lastHp: null, lastU: null, hitT: 0, hitKill: false, magHeld: false, drops: [] });
+
+// ---------- the hands ----------
+function vrHandModel(s) {   // s = 1 right hand, -1 left hand
+  const g = new THREE.Group(), glove = 0x4a4f38, dark = 0x34382a, K = mdlKit(g);
+  K.box(.075, .085, .09, glove, s * .004, -.004, .012);           // palm and fist
+  K.box(.06, .062, .06, dark, 0, -.004, .085);                     // cuff
+  const finger = (x, len, w) => {
+    const pv = new THREE.Group(); pv.position.set(x, .022, -.028); g.add(pv);
+    const a = new THREE.Mesh(new THREE.BoxGeometry(w, w, len * .55), mat(glove)); a.position.z = -len * .27; pv.add(a);
+    const pv2 = new THREE.Group(); pv2.position.z = -len * .55; pv.add(pv2);
+    const b = new THREE.Mesh(new THREE.BoxGeometry(w * .92, w * .92, len * .45), mat(glove)); b.position.z = -len * .22; pv2.add(b);
+    return { pv, pv2 };
+  };
+  const F = { index: finger(-s * .026, .085, .019), middle: finger(-s * .007, .09, .019), ring: finger(s * .011, .084, .018), pinky: finger(s * .027, .068, .016) };
+  const th = new THREE.Group(); th.position.set(-s * .04, .012, .02); th.rotation.set(0, s * .5, 0); g.add(th);
+  const tb = new THREE.Mesh(new THREE.BoxGeometry(.02, .02, .065), mat(glove)); tb.position.z = -.03; th.add(tb);
+  // the watch on the left wrist
+  let watch = null;
+  if (s < 0) {
+    const c = document.createElement('canvas'); c.width = 256; c.height = 160; const t = new THREE.CanvasTexture(c);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(.058, .036), new THREE.MeshBasicMaterial({ map: t })); m.position.set(0, .0275, .085); m.rotation.x = -Math.PI / 2; g.add(m);
+    K.box(.064, .004, .042, 0x111214, 0, .0255, .085);
+    watch = { c, t, sig: '' };
+  }
+  // what the hand can hold: a grenade, a magazine
+  const nade = K.sph(.042, 0x3d4a2a, 0, -.01, -.035); nade.visible = false;
+  const mag = K.box(.032, .12, .06, 0x1b1c1d, 0, -.03, -.045, -.2); mag.visible = false;
+  g.visible = false; VR.rig.add(g);
+  return { g, F, th, watch, nade, mag };
+}
+function vrHandPose(H, trig, grip, thumb, holding) {
+  const ci = holding ? Math.max(.55, trig) : trig, cg = holding ? 1 : grip;
+  H.F.index.pv.rotation.x = -ci * 1.25; H.F.index.pv2.rotation.x = -ci * 1.3;
+  for (const k of ['middle', 'ring', 'pinky']) { H.F[k].pv.rotation.x = -cg * 1.5; H.F[k].pv2.rotation.x = -cg * 1.6; }
+  H.th.rotation.x = thumb || holding ? -.35 : .1;
+}
+function vrHandsPlace() {
+  for (const side of ['left', 'right']) {
+    const H = VR.hands[side] || (VR.hands[side] = vrHandModel(side === 'right' ? 1 : -1));
+    const grip = VR.grip[side], ray = VR.hand[side], P = VR.pad[side === 'right' ? 'R' : 'L'];
+    if (!grip || !ray || grip.visible === false) { H.g.visible = false; continue; }
+    H.g.visible = true;
+    // the black controller blocks are not needed any more
+    if (grip.children[0] && grip.children[0].isMesh) grip.children[0].visible = false;
+    const sol = VR.mode === 'sol' && VR.gun && VR.gun.g.visible;
+    if (side === 'right' && sol) { H.g.position.copy(VR.gun.g.position); H.g.quaternion.copy(VR.gun.g.quaternion); }
+    else if (side === 'left' && sol && VR.two && VR.gun.fore) {
+      const G = VR.gun, w = G.inner.localToWorld(G.fore.clone().add(new V3(0, -.04, .02)));
+      H.g.position.copy(VR.rig.worldToLocal(w)); H.g.quaternion.copy(G.g.quaternion);
+    } else { H.g.position.copy(grip.position); H.g.quaternion.copy(ray.quaternion); }
+    const thumb = !!(P.a || P.b || P.stick);
+    vrHandPose(H, P.trig || 0, P.grip || 0, thumb, (side === 'right' && sol) || (side === 'left' && sol && VR.two));
+    H.nade.visible = side === 'left' && VR.mode === 'sol' && VR.nade;
+    H.mag.visible = side === 'left' && VR.mode === 'sol' && VR.magHeld;
+  }
+}
+// the watch: health and what you still carry
+function vrWatch() {
+  const H = VR.hands.left; if (!H || !H.watch) return;
+  const u = state === 'possess' ? PZ.unit : null, W = H.watch;
+  let sig, lines;
+  if (u) {
+    const hp = clamp(u.hp / (u.maxHp || 100), 0, 1);
+    lines = u.type === 'soldier' ? [`${PZ.reload > 0 ? 'HERLADEN' : u.mag + '/' + u.R.mag}`, `🚀${Math.max(0, PZ.rockets)}  💣${Math.max(0, PZ.nades)}`] : [u.type === 'tank' ? (u.reload > 0 ? 'herladen' : 'geladen') : u.type === 'jet' ? `🚀${u.missiles} 💣${u.bombs}` : '', ''];
+    sig = Math.round(hp * 50) + lines.join('|');
+    if (sig === W.sig) return; W.sig = sig;
+    const x = W.c.getContext('2d'); x.fillStyle = '#0b0d0c'; x.fillRect(0, 0, 256, 160);
+    x.fillStyle = '#222'; x.fillRect(14, 14, 228, 34); x.fillStyle = hp > .5 ? '#6fdc6a' : hp > .25 ? '#e9b949' : '#ff5040'; x.fillRect(14, 14, 228 * hp, 34);
+    x.fillStyle = '#fff'; x.font = '700 26px Chakra Petch, sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('❤ ' + Math.round(hp * 100) + '%', 128, 32);
+    x.font = '700 34px Chakra Petch, sans-serif'; x.fillStyle = '#9cff7a'; x.fillText(lines[0], 128, 88); x.font = '600 28px Chakra Petch, sans-serif'; x.fillStyle = '#d8e6c8'; x.fillText(lines[1], 128, 132);
+  } else {
+    const m = ECO.money[CMD.team], t = m >= 1e9 ? (m / 1e9).toFixed(1) + ' mld' : m >= 1e6 ? (m / 1e6).toFixed(1) + ' mln' : Math.floor(m);
+    sig = 'cmd' + t + sel.size; if (sig === W.sig) return; W.sig = sig;
+    const x = W.c.getContext('2d'); x.fillStyle = '#0b0d0c'; x.fillRect(0, 0, 256, 160); x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillStyle = '#e9b949'; x.font = '700 38px Chakra Petch, sans-serif'; x.fillText('◆ ' + t, 128, 60); x.fillStyle = '#d8e6c8'; x.font = '600 28px Chakra Petch, sans-serif'; x.fillText(sel.size ? sel.size + ' gekozen' : '🎖 bevel', 128, 115);
+  }
+  W.t.needsUpdate = true;
+}
+
+// ---------- being hit, and hitting ----------
+function vrBuildHurt() {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(128, 128, 50, 128, 128, 128); gr.addColorStop(0, 'rgba(200,0,0,0)'); gr.addColorStop(.6, 'rgba(200,0,0,.35)'); gr.addColorStop(1, 'rgba(160,0,0,.95)');
+  x.fillStyle = gr; x.fillRect(0, 0, 256, 256);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(.9, .9), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false, depthWrite: false, opacity: 0 }));
+  m.position.z = -.3; m.renderOrder = 60; m.visible = false; VR.cam.add(m); VR.hurtMesh = m;
+  const hc = document.createElement('canvas'); hc.width = hc.height = 128; const hx = hc.getContext('2d'); hx.strokeStyle = '#fff'; hx.lineWidth = 12; hx.lineCap = 'round';
+  hx.beginPath(); hx.moveTo(20, 20); hx.lineTo(50, 50); hx.moveTo(108, 20); hx.lineTo(78, 50); hx.moveTo(20, 108); hx.lineTo(50, 78); hx.moveTo(108, 108); hx.lineTo(78, 78); hx.stroke();
+  const hm = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(hc), transparent: true, depthTest: false, depthWrite: false }));
+  hm.renderOrder = 55; hm.visible = false; scene.add(hm); VR.hitMesh = hm;
+}
+const _hitMarkVR = player.hitMark;
+player.hitMark = function (kill) { if (VR.on) { vrBuzz('right', kill ? .9 : .3, kill ? 70 : 20); VR.hitT = kill ? .4 : .18; VR.hitKill = kill; } return _hitMarkVR.apply(this, arguments); };
+function vrFeel(dt) {
+  if (!VR.hurtMesh) vrBuildHurt();
+  const u = state === 'possess' ? PZ.unit : null;
+  if (u !== VR.lastU) { VR.lastU = u; VR.lastHp = u ? u.hp : null; }
+  if (u && VR.lastHp !== null) {
+    const max = u.maxHp || 100;
+    if (u.hp < VR.lastHp - .01) { const d = (VR.lastHp - u.hp) / max; VR.hurt = Math.min(1, VR.hurt + .3 + d * 3); vrBuzz('left', Math.min(1, .4 + d * 4), 90); vrBuzz('right', Math.min(1, .4 + d * 4), 90); }
+    if (!u.alive && VR.lastHp > 0) { VR.hurt = 1; vrBuzz('left', 1, 400); vrBuzz('right', 1, 400); }
+    VR.lastHp = u.alive ? u.hp : 0;
+  }
+  VR.hurt = Math.max(0, VR.hurt - dt * 1.4);
+  const low = u && u.alive && u.hp / (u.maxHp || 100) < .3 ? .25 + .15 * Math.sin(performance.now() / 260) : 0;
+  const o = Math.max(VR.hurt * .85, low); VR.hurtMesh.visible = o > .01; VR.hurtMesh.material.opacity = o;
+  // the cross on what you hit
+  VR.hitT -= dt; const hm = VR.hitMesh, sol = VR.mode === 'sol' || VR.mode === 'tank';
+  hm.visible = VR.hitT > 0 && sol && !!PZ.aim;
+  if (hm.visible) {
+    const eye = VR.cam.getWorldPosition(new V3()), d = Math.max(2, PZ.aim.distanceTo(eye));
+    hm.position.copy(PZ.aim).lerp(eye, .02); hm.quaternion.copy(VR.cam.getWorldQuaternion(new THREE.Quaternion())); hm.scale.setScalar(d * .045);
+    hm.material.color.setHex(VR.hitKill ? 0xff4030 : 0xffffff);
+  }
+}
+
+// ---------- reloading by hand ----------
+function vrMagDrop() {
+  const G = VR.gun; if (!G || !G.mag || !G.mag.visible) return;
+  const p = G.inner.localToWorld(G.magP.clone()), m = new THREE.Mesh(G.mag.geometry, G.mag.material);
+  m.position.copy(p); m.quaternion.copy(G.mag.getWorldQuaternion(new THREE.Quaternion())); scene.add(m);
+  VR.drops.push({ m, v: new V3(0, -1, 0), t: 0 }); G.mag.visible = false;
+}
+function vrDropsUpdate(dt) {
+  for (let i = VR.drops.length - 1; i >= 0; i--) {
+    const d = VR.drops[i]; d.t += dt; d.v.y -= 9.8 * dt; d.m.position.addScaledVector(d.v, dt); d.m.rotation.x += dt * 3;
+    const gy = getH(d.m.position.x, d.m.position.z); if (d.m.position.y < gy + .03) { d.m.position.y = gy + .03; d.v.set(0, 0, 0); }
+    if (d.t > 4) { scene.remove(d.m); VR.drops.splice(i, 1); }
+  }
+}
+const vrPouch = () => { const e = VR.cam.getWorldPosition(new V3()), f = new V3(0, 0, -1).applyQuaternion(VR.cam.getWorldQuaternion(new THREE.Quaternion())); f.y = 0; f.normalize(); return e.add(new V3(0, -.5, 0)).addScaledVector(f, .12); };
+// B drops the magazine as the normal reload starts
+const _pzReloadVR = pzReload;
+pzReload = function () { const before = PZ.reload; const r = _pzReloadVR.apply(this, arguments); if (VR.on && VR.mode === 'sol' && PZ.reload > 0 && !(before > 0)) { vrMagDrop(); vrBuzz('right', .4, 40); } return r; };
+// the left grip: a magazine at your chest when you are reloading, otherwise two hands or a grenade (p67)
+const _vrInput67 = vrInput;
+vrInput = function (dt) {
+  const L = VR.pad.L, u = PZ.unit;
+  if (VR.on && VR.mode === 'sol' && u && u.type === 'soldier' && VR.grip.left) {
+    const lw = VR.grip.left.getWorldPosition(new V3());
+    if (vrPress('L', 'grip') && PZ.reload > 0 && lw.distanceTo(vrPouch()) < .32) { VR.magHeld = true; vrBuzz('left', .35, 30); VR.old.L = Object.assign({}, VR.old.L, { grip: 1 }); }
+    if (VR.magHeld) {
+      if (L.grip < .5) VR.magHeld = false;
+      else if (VR.gun && VR.gun.magP) {
+        const well = VR.gun.inner.localToWorld(VR.gun.magP.clone());
+        if (lw.distanceTo(well) < .14) { VR.magHeld = false; PZ.reload = 0; u.mag = u.R.mag; if (VR.gun.mag) VR.gun.mag.visible = true; vrBuzz('right', .7, 50); vrBuzz('left', .5, 40); try { s2play('clank', well); } catch (e) { } }
+      }
+    }
+  }
+  const r = _vrInput67(dt);
+  if (VR.magHeld) { VR.two = false; VR.nade = false; }
+  vrHandsPlace();
+  return r;
+};
+const _vrAfter67 = vrAfter;
+vrAfter = function () {
+  const r = _vrAfter67();
+  // the magazine comes back when the normal reload has finished
+  if (VR.gun && VR.gun.mag && !(PZ.reload > 0) && !VR.gun.mag.visible) VR.gun.mag.visible = true;
+  if (VR.mode !== 'sol') VR.magHeld = false;
+  vrHandsPlace(); vrWatch(); vrFeel(1 / 72); vrDropsUpdate(1 / 72);
+  return r;
+};
+const _vrEnded68 = vrEnded;
+vrEnded = function () {
+  for (const k in VR.hands) VR.hands[k].g.visible = false;
+  if (VR.hitMesh) VR.hitMesh.visible = false; VR.hurt = 0; VR.magHeld = false;
+  for (const d of VR.drops) scene.remove(d.m); VR.drops = [];
+  return _vrEnded68.apply(this, arguments);
+};
+// the tablet tells you how to reload by hand
+const _vrButtons67 = vrButtons;
+vrButtons = function () {
+  const B = _vrButtons67();
+  if (state === 'possess' && PZ.unit && PZ.unit.type === 'soldier' && VR.on && !(DEC && DEC.open) && !document.getElementById('evAsk')) {
+    const b = B.find(b => String(b.label).includes('Herladen')); if (b) b.sub = 'B · of pak een magazijn bij je borst';
+  }
+  return B;
+};
+// ---------- the menu while you control something: turn your left palm up ----------
+// In command the tablet is always there. Everywhere else it only appears when you turn your left hand palm-up,
+// so looking at your watch or holding the gun does not put the menu in your face.
+const _vrPanelPlace68 = vrPanelPlace;
+vrPanelPlace = function () {
+  _vrPanelPlace68();
+  const P = VR.panel, cmd = state === 'play' && !CTL.on && !INT.on && !STN.view;
+  if (cmd || !P.visible) { VR.palmT = 0; return; }
+  const ray = VR.hand.left, dlg = (DEC && DEC.open) || document.getElementById('evAsk');
+  const up = ray ? new V3(1, 0, 0).applyQuaternion(ray.quaternion).y : 0;
+  VR.palmT = up > .55 ? .7 : Math.max(0, (VR.palmT || 0) - 1 / 72);
+  if (VR.panelOver) VR.palmT = Math.max(VR.palmT, .4);
+  P.visible = !!dlg || VR.palmT > 0;
+};
+const _vrAfter68b = vrAfter;
+vrAfter = function () {
+  const r = _vrAfter68b(), fp = VR.mode !== 'cmd' && VR.mode !== '';
+  if (fp && !VR.palmHint) { VR.palmHint = true; addFeed(null, null, '🖐 Menu: draai je linkerhand om (handpalm omhoog) · je horloge toont je leven'); }
+  return r;
+};
 
 </script>
